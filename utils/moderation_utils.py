@@ -9,6 +9,7 @@ from utils.warnings_db import (
     mark_auto_action, auto_action_allowed
 )
 from utils.config import config
+from utils.guild_config import get_log_channel_id
 
 mod_cfg = config.moderation
 timeout_warn     = mod_cfg.get("warn_timeout_threshold", 2)
@@ -67,7 +68,7 @@ async def handle_auto_actions(*,
         return False
     
     last_type = last_action["type"] if last_action else None
-    channel_id = int(config.log_channels.get("moderation", 0))
+    channel_id = get_log_channel_id(guild.id, "moderation")
 
     # 🔨 BAN
     if total_warnings >= ban_warn:

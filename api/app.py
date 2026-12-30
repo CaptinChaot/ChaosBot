@@ -11,6 +11,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from utils.auth import role_at_least
 from utils.config import config
+from utils.guild_config import get_log_channel_id
 from utils.logger import logger, log_to_channel, LOG_FILE
 from utils.permissions import get_user_perm_level, has_permission, PermLevel
 
@@ -371,7 +372,7 @@ def create_api(bot):
             logger.warning(f"DASHBOARD BLOCK | {moderator} -> {target} | {action} | {block_reason}")
             return {"ok": False, "message": f"❌ {block_reason}"}
 
-        log_channel_id = int(config.log_channels.get("moderation", 0))
+        log_channel_id = get_log_channel_id(guild.id, "moderation")
 
         async def send_log(title: str, description: str, color: discord.Color):
             try:

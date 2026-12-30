@@ -3,6 +3,7 @@ import time
 from collections import defaultdict
 from discord.ext import commands
 from utils.config import config
+from utils.guild_config import get_log_channel_id
 from utils.logger import logger, log_to_channel
 from utils.warnings_db import add_warning, count_warnings
 from utils.moderation_utils import handle_auto_actions
@@ -122,7 +123,7 @@ class AutoHandler(commands.Cog):
             pass
 
         # Modlog
-        channel_id = int(config.log_channels.get("moderation", 0))
+        channel_id = get_log_channel_id(guild.id, "moderation")
         if channel_id:
             await log_to_channel(
                 self.bot,

@@ -6,6 +6,7 @@ from utils.decorators import require_perm
 from utils.hardening import can_moderate
 from utils.logger import logger, log_to_channel
 from utils.config import config
+from utils.guild_config import get_log_channel_id
 
 
 class Roles(commands.Cog):
@@ -107,7 +108,7 @@ class Roles(commands.Cog):
                 f"ROLE ADD | {interaction.user} -> {user} | {role.id}:{role.name}"
             )
 
-            channel_id = int(config.log_channels.get("bot", 0))
+            channel_id = get_log_channel_id(interaction.guild_id, "bot")
             if channel_id:
                 await log_to_channel(
                     self.bot,
@@ -184,7 +185,7 @@ class Roles(commands.Cog):
                 f"ROLE REMOVE | {interaction.user} -> {user} | {role.id}:{role.name}"
             )
 
-            channel_id = int(config.log_channels.get("bot", 0))
+            channel_id = get_log_channel_id(interaction.guild_id, "bot")
             if channel_id:
                 await log_to_channel(
                     self.bot,

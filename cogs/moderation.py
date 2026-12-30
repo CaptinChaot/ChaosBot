@@ -6,6 +6,7 @@ from discord.ext import commands
 from discord.utils import utcnow
 from utils.hardening import can_moderate
 from utils.config import config
+from utils.guild_config import get_log_channel_id
 from utils.hardlock import hardlock_check, hardlock_log_line
 from utils.logger import logger, log_to_channel
 from utils.sync import sync_user_state
@@ -61,7 +62,7 @@ class Moderation(commands.Cog):
         save_timeout(interaction.guild_id, user.id, until, reason)
 
         # Loggen   
-        channel_id = int(config.log_channels.get("moderation", 0))
+        channel_id = get_log_channel_id(interaction.guild_id, "moderation")
         if channel_id:
             await log_to_channel(
                 self.bot,
@@ -107,7 +108,7 @@ class Moderation(commands.Cog):
         clear_timeout(interaction.guild.id, user.id)
 
         # Loggen
-        channel_id = int(config.log_channels.get("moderation", 0))
+        channel_id = get_log_channel_id(interaction.guild_id, "moderation")
         if channel_id:
             await log_to_channel(
                 self.bot,
@@ -199,7 +200,7 @@ class Moderation(commands.Cog):
         embed.add_field(name="Moderator", value=f"{interaction.user}", inline=False)
         embed.add_field(name="Grund", value=reason, inline=False)
 
-        channel_id = int(config.log_channels.get("moderation", 0))
+        channel_id = get_log_channel_id(interaction.guild_id, "moderation")
         if channel_id:
             await log_to_channel(self.bot, channel_id, "⚠️ User verwarnt", embed=embed)
 
@@ -294,7 +295,7 @@ class Moderation(commands.Cog):
         embed.add_field(name="Anzahl gelöscht", value=str(total_warnings), inline=False)
         embed.add_field(name="Moderator", value=f"{interaction.user}", inline=False)
 
-        channel_id = int(config.log_channels.get("moderation", 0))
+        channel_id = get_log_channel_id(interaction.guild_id, "moderation")
         if channel_id:
             modlog_channel = self.bot.get_channel(channel_id)
             if modlog_channel:
@@ -357,7 +358,7 @@ class Moderation(commands.Cog):
         embed.add_field(name="User", value=f"{user} ({user.id})", inline=False)
         embed.add_field(name="Moderator", value=f"{interaction.user}", inline=False)    
 
-        channel_id = int(config.log_channels.get("moderation", 0))
+        channel_id = get_log_channel_id(interaction.guild_id, "moderation")
         if channel_id:
             modlog_channel = self.bot.get_channel(channel_id)
             if modlog_channel:
@@ -401,7 +402,7 @@ class Moderation(commands.Cog):
             return
 
         # Loggen
-        channel_id = int(config.log_channels.get("moderation", 0))
+        channel_id = get_log_channel_id(interaction.guild_id, "moderation")
         if channel_id:
             await log_to_channel(
                 self.bot,
@@ -462,7 +463,7 @@ class Moderation(commands.Cog):
         save_ban(interaction.guild.id, user.id, reason)
 
         # Loggen
-        channel_id = int(config.log_channels.get("moderation", 0))
+        channel_id = get_log_channel_id(interaction.guild_id, "moderation")
         if channel_id:
             await log_to_channel(
                 self.bot,
@@ -514,7 +515,7 @@ class Moderation(commands.Cog):
         logger.warning(f"CLEAR_BAN CALLED for {user.id}")
 
         # Loggen
-        channel_id = int(config.log_channels.get("moderation", 0))
+        channel_id = get_log_channel_id(interaction.guild_id, "moderation")
         if channel_id:
             await log_to_channel(
                 self.bot,
@@ -744,7 +745,7 @@ class Moderation(commands.Cog):
             deleted = await channel.purge(limit=amount + 1)  # +1 für den Command selbst
             deleted_count = max(len(deleted) - 1, 0)
 
-            channel_id = int(config.log_channels.get("moderation", 0))
+            channel_id = get_log_channel_id(interaction.guild_id, "moderation")
             if channel_id:
                 await log_to_channel(
                     self.bot,
@@ -787,7 +788,7 @@ class Moderation(commands.Cog):
             return
 
         # Modlog
-        channel_id = int(config.log_channels.get("moderation", 0))
+        channel_id = get_log_channel_id(interaction.guild_id, "moderation")
         if channel_id:
             await log_to_channel(
                 self.bot,

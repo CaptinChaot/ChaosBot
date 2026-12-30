@@ -2,6 +2,7 @@
 
 import discord
 from utils.config import config
+from utils.guild_config import get_log_channel_id
 from utils.permissions import get_user_perm_level, PermLevel
 from utils.logger import log_to_channel, logger
 from utils.tickets.constants import TICKET_TYPES
@@ -179,7 +180,7 @@ async def create_ticket_channel(
 
     await log_to_channel(
         bot,
-        config.log_channels.get("moderation", 0),
+        get_log_channel_id(guild.id, "moderation"),
         "🎫 Ticket erstellt",
         f"**User:** {user} ({user.id})\n**Channel:** {channel.mention}\n**Typ:** {ticket_type}",
     )
@@ -222,7 +223,7 @@ async def claim_ticket(
 
         await log_to_channel(
             bot,
-            config.log_channels.get("moderation", 0),
+            get_log_channel_id(channel.guild.id, "moderation"),
             "🖐 Ticket geclaimed",
             f"**Channel:** {channel.mention}\n**Claimer:** {claimer}\n**Owner:** {owner or 'unbekannt'}",
         )
@@ -275,7 +276,7 @@ async def archive_ticket(
 
         await log_to_channel(
             bot,
-            config.log_channels.get("moderation", 0),
+            get_log_channel_id(channel.guild.id, "moderation"),
             "🗂 Ticket archiviert",
             f"**Channel:** {channel.mention}\n**Closed by:** {closed_by}",
         )

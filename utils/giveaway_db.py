@@ -112,6 +112,12 @@ def get_active_giveaways(guild_id: int) -> list[dict]:
         rows = cur.fetchall()
     return [get_giveaway(row[0]) for row in rows]
 
+def get_all_active_giveaways() -> list[dict]:
+    """Alle laufenden Giveaways auf allen Servern (für den Bot-Start)."""
+    with get_connection() as conn:
+        rows = conn.execute("SELECT id FROM giveaways WHERE ended = 0").fetchall()
+    return [get_giveaway(row[0]) for row in rows]
+
 def end_giveaway(giveaway_id: int):
     with get_connection() as conn:
         conn.execute("UPDATE giveaways SET ended = 1 WHERE id = ?", (giveaway_id,))

@@ -12,7 +12,7 @@ def init_birthday_db():
         cursor = conn.cursor()
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS birthdays (
-                guild_id INTIGER NOT NULL,
+                guild_id INTEGER NOT NULL,
                 user_id INTEGER NOT NULL,
                 day INTEGER NOT NULL,
                 month INTEGER NOT NULL,

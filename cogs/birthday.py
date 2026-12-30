@@ -91,7 +91,7 @@ class Birthday(commands.Cog):
             if not member:
                 continue
 
-            bd = get_birthday(channel.guild_id, user_id)
+            bd = get_birthday(channel.guild.id, user_id)
             age = now.year - bd['year']
 
             embed = discord.Embed(

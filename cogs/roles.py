@@ -15,7 +15,8 @@ class Roles(commands.Cog):
     # Hilfsfunktion für Feature-Check
     async def _check_roles_feature(self, interaction: discord.Interaction):
         if not config.features.get("roles", False):
-            await interaction.response.send_message(
+            # followup, weil vorher schon defer() lief
+            await interaction.followup.send(
                 "Rollen-Management ist aktuell deaktiviert.",
                 ephemeral=True
             )
@@ -73,19 +74,20 @@ class Roles(commands.Cog):
                 role_id = config.roles.get(name)
                 if role_id is None:
                     logger.warning(f"Rollen-ID nicht gefunden für '{name}' in config.roles")
+                    continue
                 try:
                     allowed_role_ids.append(int(role_id))
                 except (ValueError, TypeError):
                     logger.warning(f"Ungültige Rollen-ID für '{name}' in config.roles: {role_id}")
                     continue
 
-            if allowed_role_ids:
-                if role.id not in allowed_role_ids:
-                    await interaction.followup.send(
-                        f"❌ Diese Rolle ({role.name}) darf nicht manuell vergeben werden.",
-                        ephemeral=True
-                    )
-                    return
+            # Leere Liste = nichts erlaubt (vorher: leere Liste = ALLES erlaubt)
+            if role.id not in allowed_role_ids:
+                await interaction.followup.send(
+                    f"❌ Diese Rolle ({role.name}) darf nicht manuell vergeben werden.",
+                    ephemeral=True
+                )
+                return
 
             if role in user.roles:
                 await interaction.followup.send(

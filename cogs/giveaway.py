@@ -1,6 +1,6 @@
 import discord
 import random
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from discord.ext import commands, tasks
 from discord import app_commands
 from utils.config import config
@@ -9,7 +9,7 @@ from utils.permissions import get_user_perm_level, PermLevel
 from utils.giveaway_db import (
     create_giveaway, set_message_id, add_entry, remove_entry,
     is_entered, get_entry_count, get_entries, get_giveaway,
-    get_active_giveaways, end_giveaway
+    get_active_giveaways, get_all_active_giveaways, end_giveaway
 )
 
 
@@ -31,7 +31,8 @@ def build_giveaway_embed(prize: str, winner_count: int, ends_at: datetime | None
             color=discord.Color.gold()
         )
         if ends_at:
-            embed.add_field(name="⏳ Endet", value=f"<t:{int(ends_at.timestamp())}:R>", inline=True)
+            # ends_at ist UTC ohne Zeitzone – ohne replace() wäre die Anzeige lokal falsch
+            embed.add_field(name="⏳ Endet", value=f"<t:{int(ends_at.replace(tzinfo=timezone.utc).timestamp())}:R>", inline=True)
         else:
             embed.add_field(name="⏳ Endet", value="Manuell", inline=True)
         embed.add_field(name="🏆 Gewinner", value=str(winner_count), inline=True)
@@ -75,6 +76,12 @@ class Giveaway(commands.Cog):
         self.bot = bot
         self.check_giveaways.start()
 
+    async def cog_load(self):
+        # Buttons laufender Giveaways nach einem Neustart wieder aktivieren
+        for giveaway in get_all_active_giveaways():
+            if giveaway["message_id"]:
+                self.bot.add_view(GiveawayView(giveaway["id"]), message_id=giveaway["message_id"])
+
     def cog_unload(self):
         self.check_giveaways.cancel()
 
@@ -84,7 +91,9 @@ class Giveaway(commands.Cog):
         gewinner="Anzahl der Gewinner",
         dauer="Dauer in Minuten (0 = manuell beenden)"
     )
-    async def giveaway_start(self, interaction: discord.Interaction, preis: str, gewinner: int, dauer: int = 0):
+    async def giveaway_start(self, interaction: discord.Interaction, preis: str,
+                             gewinner: app_commands.Range[int, 1, 50],
+                             dauer: app_commands.Range[int, 0] = 0):
         await interaction.response.defer(ephemeral=True)
 
         if get_user_perm_level(interaction.user) < PermLevel.MOD:
@@ -108,7 +117,7 @@ class Giveaway(commands.Cog):
         set_message_id(giveaway_id, msg.id)
 
         logger.info(f"[Giveaway] #{giveaway_id} gestartet von {interaction.user} | {preis} | {gewinner} Gewinner")
-        await interaction.followup.send(f"✅ Giveaway gestartet!", ephemeral=True)
+        await interaction.followup.send(f"✅ Giveaway gestartet! ID zum manuellen Beenden: **{giveaway_id}**", ephemeral=True)
 
     @app_commands.command(name="giveaway_end", description="Beendet ein Giveaway manuell")
     @app_commands.describe(giveaway_id="ID des Giveaways")
@@ -117,6 +126,12 @@ class Giveaway(commands.Cog):
 
         if get_user_perm_level(interaction.user) < PermLevel.MOD:
             await interaction.followup.send("❌ Du hast keine Berechtigung.", ephemeral=True)
+            return
+
+        # IDs zählen über alle Server – nur eigene Giveaways beenden lassen
+        giveaway = get_giveaway(giveaway_id)
+        if not giveaway or giveaway["guild_id"] != interaction.guild_id:
+            await interaction.followup.send("❌ Dieses Giveaway gibt es auf diesem Server nicht.", ephemeral=True)
             return
 
         await self._end_giveaway(giveaway_id)
@@ -168,7 +183,11 @@ class Giveaway(commands.Cog):
         for guild in self.bot.guilds:
             for giveaway in get_active_giveaways(guild.id):
                 if giveaway["ends_at"] and giveaway["ends_at"] <= now:
-                    await self._end_giveaway(giveaway["id"])
+                    try:
+                        await self._end_giveaway(giveaway["id"])
+                    except Exception as e:
+                        # Ein kaputtes Giveaway darf nicht die ganze Schleife stoppen
+                        logger.error(f"[Giveaway] #{giveaway['id']} konnte nicht beendet werden: {e}")
 
     @check_giveaways.before_loop
     async def before_check(self):

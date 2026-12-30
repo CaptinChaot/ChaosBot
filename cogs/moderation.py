@@ -181,6 +181,11 @@ class Moderation(commands.Cog):
             warning_id=warning_id,
         )
         if action_taken:
+            # Ohne Antwort hängt der Command sonst ewig auf "ChaosBot denkt nach..."
+            await interaction.followup.send(
+                f"✅ {user.mention} wurde verwarnt ({total_warnings}x) – automatische Maßnahme ausgelöst.",
+                ephemeral=True
+            )
             return
 
         # Modlog Embed

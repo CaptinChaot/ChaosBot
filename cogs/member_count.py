@@ -1,17 +1,12 @@
 import discord
 from discord.ext import tasks, commands
-from utils.config import config
+from utils.guild_config import get_guild_config
 from utils.logger import logger
 
 
 class MemberCount(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-        self.channel_id = config.member_count_vc
-
-        if not self.channel_id:
-            logger.warning("[MemberCount] Kein 'member_count_vc' in config.yaml – Cog wird geladen, aber nicht aktiv. Bitte Channel-ID hinzufügen, um Member-Count-Feature zu nutzen.")
-            return
         self.update_member_count.start()
 
     def cog_unload(self):
@@ -23,21 +18,32 @@ class MemberCount(commands.Cog):
 
     @tasks.loop(minutes=5)
     async def update_member_count(self):
-        channel = self.bot.get_channel(self.channel_id)
+        for guild in self.bot.guilds:
+            try:
+                await self.update_guild(guild)
+            except Exception as e:
+                logger.error(f"[MemberCount] Fehler auf {guild.name}: {e}")
+
+    async def update_guild(self, guild: discord.Guild):
+        channel_id = get_guild_config(guild.id).get_id("channels", "member_count_vc")
+        if not channel_id:
+            return  # auf diesem Server nicht eingerichtet
+
+        channel = guild.get_channel(channel_id)
         if channel is None:
-            logger.warning(f"[MemberCount] Kanal {self.channel_id} nicht gefunden – bitte 'member_count_vc' in config.yaml prüfen.")
+            logger.warning(f"[MemberCount] Kanal {channel_id} auf {guild.name} nicht gefunden.")
             return
 
         # Sicherheitscheck: Falscher Channel?
         if not channel.name.startswith("👥"):
             logger.error(
-                f"[MemberCount] Kanal '{channel.name}' ({self.channel_id}) "
+                f"[MemberCount] Kanal '{channel.name}' ({channel_id}) "
                 f"sieht nicht wie ein Member-Count Channel aus – Update abgebrochen. "
-                f"Bitte korrekte Channel-ID in config.yaml eintragen."
+                f"Bitte korrekte Channel-ID einrichten."
             )
             return
 
-        count = self.get_real_member_count(channel.guild)
+        count = self.get_real_member_count(guild)
         new_name = f"👥 Mitglieder: {count}"
 
         if channel.name == new_name:
@@ -58,12 +64,12 @@ class MemberCount(commands.Cog):
     @commands.Cog.listener()
     async def on_member_join(self, member: discord.Member):
         if not member.bot:
-            await self.update_member_count()
+            await self.update_guild(member.guild)
 
     @commands.Cog.listener()
     async def on_member_remove(self, member: discord.Member):
         if not member.bot:
-            await self.update_member_count()
+            await self.update_guild(member.guild)
 
 
 async def setup(bot: commands.Bot):

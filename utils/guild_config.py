@@ -3,6 +3,7 @@ from utils import guild_settings_db as db
 
 
 GUILD_SELECTIONS = ("roles", "channels", "log_channels", "rules", "tickets", "twitch", "birthday")
+# Dazu kommt Section "automod" (Key "enabled"): Schalter für fremde Server, siehe /setup automod
 
 class GuildConfig:
     def __init__(self, guild_id: int, data:dict):
@@ -47,6 +48,15 @@ class GuildConfig:
     @property
     def birthday(self) -> dict:
         return self._section("birthday")
+
+    @property
+    def automod_enabled(self) -> bool:
+        """Hauptserver: Schalter aus config.yaml. Fremde Server: erst nach /setup automod."""
+        if not config.automod.get("enabled", False):
+            return False
+        if self.guild_id == config.guild_id:
+            return True
+        return self._section("automod").get("enabled") == "1"
 
         #-GLOBAL CONFIGS
     @property

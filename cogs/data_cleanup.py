@@ -2,6 +2,7 @@ import discord
 from datetime import timedelta
 from discord.ext import commands, tasks
 from utils.config import config
+from utils.guild_config import get_guild_config
 from utils.logger import logger
 from utils.member_log_db import cleanup_member_log
 from utils.warnings_db import cleanup_old_warnings
@@ -17,10 +18,22 @@ class DataCleanupCog(commands.Cog):
         self.cleanup_task.cancel()    
 
     async def cleanup_archived_tickets(self, days: int) -> int:
-        category_id = config.tickets.get("category_closed")
-        category = self.bot.get_channel(int(category_id)) if category_id else None
+        deleted = 0
+        for guild in self.bot.guilds:
+            try:
+                deleted += await self.cleanup_guild_tickets(guild, days)
+            except Exception:
+                logger.exception(f"[DataCleanup] Fehler beim Ticket-Archiv auf {guild.name}.")
+        return deleted
+
+    async def cleanup_guild_tickets(self, guild: discord.Guild, days: int) -> int:
+        category_id = get_guild_config(guild.id).get_id("tickets", "category_closed")
+        if not category_id:
+            return 0  # Tickets auf diesem Server nicht eingerichtet
+
+        category = guild.get_channel(category_id)
         if not isinstance(category, discord.CategoryChannel):
-            logger.warning(f"[DataCleanup] Ticket-Archiv-Kategorie {category_id} nicht gefunden. Keine Tickets bereinigt.")
+            logger.warning(f"[DataCleanup] Ticket-Archiv {category_id} auf {guild.name} nicht gefunden. Keine Tickets bereinigt.")
             return 0
 
         cutoff = discord.utils.utcnow() - timedelta(days=days)

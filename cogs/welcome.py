@@ -1,7 +1,7 @@
 import discord
 import random
 from discord.ext import commands
-from utils.config import config
+from utils.guild_config import get_guild_config
 from utils.logger import logger
 from utils.member_log_db import log_member_event
 
@@ -30,10 +30,9 @@ class Welcome(commands.Cog):
             event="join",
             account_created_at=member.created_at
         )
-        channel_id = config.welcome_channel
+        channel_id = get_guild_config(member.guild.id).get_id("channels", "welcome_channel")
         if not channel_id:
-            logger.warning("Willkommensnachrichten deaktiviert – welcome_channel nicht in config.yaml gesetzt")
-            return
+            return  # auf diesem Server nicht eingerichtet
         channel = member.guild.get_channel(channel_id)
         if not channel:
             logger.error(f"Willkommensnachrichten aktiviert, aber Kanal mit ID {channel_id} nicht gefunden")

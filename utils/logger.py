@@ -1,5 +1,7 @@
 import logging
 import re
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 import discord
 from logging.handlers import TimedRotatingFileHandler
@@ -15,6 +17,8 @@ logger.setLevel(logging.INFO)
 
 if not logger.handlers:
     fmt = logging.Formatter("%(asctime)s | %(levelname)s | %(message)s")
+    # Nur die Anzeige in deutscher Zeit (Sommer-/Winterzeit automatisch). Datenbanken bleiben in UTC.
+    fmt.converter = lambda seconds: datetime.fromtimestamp(seconds, ZoneInfo("Europe/Berlin")).timetuple()
 
     fh = TimedRotatingFileHandler(LOG_FILE, when="midnight", interval=1, backupCount=14, encoding="utf-8")
     fh.setLevel(logging.INFO)

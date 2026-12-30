@@ -214,7 +214,8 @@ async def claim_ticket(
         return False
     
     owner = await _get_ticket_owner(channel)   # ← jetzt async!
-    owner_id = owner.id if owner else "unbekannt"
+    # ID aus dem Topic behalten, auch wenn der Ersteller gerade nicht auffindbar ist
+    owner_id = _owner_id_from_topic(channel) or "unbekannt"
 
     if not owner:
         guild_log(channel.guild.id).warning(f"Ticket-Owner nicht gefunden – Claim trotzdem durchgeführt")
@@ -246,7 +247,9 @@ async def claim_ticket(
 # Ticket schließen
 # ==================================================
 
-_closing: set[int] = set()  # Tickets, die gerade geschlossen werden (Doppelklick-Schutz)
+# Tickets, die gerade geschlossen werden: Channel-ID → letzte gesicherte Nachricht.
+# Schützt vor Doppelklicks und zeigt delete_ticket, ob danach noch etwas geschrieben wurde.
+_closing: dict[int, int] = {}
 
 
 async def close_ticket(
@@ -269,19 +272,19 @@ async def close_ticket(
 
     if channel.id in _closing:
         return None
-    _closing.add(channel.id)
+    _closing[channel.id] = 0
 
-    saved = False
+    last_id = None
     try:
-        owner = await _get_ticket_owner(channel)
-        saved = await save_transcript(channel, closed_by, owner.id if owner else _owner_id_from_topic(channel))
-        if saved:
+        last_id = await save_transcript(channel, closed_by, _owner_id_from_topic(channel))
+        if last_id is not None:
+            _closing[channel.id] = last_id
             guild_log(channel.guild.id).info(f"[Tickets] {channel.name} geschlossen von {closed_by}")
             return "saved"
-        return "archived" if await _move_to_archive(bot=bot, channel=channel, closed_by=closed_by, owner=owner) else None
+        return "archived" if await _move_to_archive(bot=bot, channel=channel, closed_by=closed_by) else None
     finally:
-        if not saved:
-            _closing.discard(channel.id)
+        if last_id is None:
+            _closing.pop(channel.id, None)
 
 
 def _owner_id_from_topic(channel: discord.TextChannel) -> int | None:
@@ -290,18 +293,42 @@ def _owner_id_from_topic(channel: discord.TextChannel) -> int | None:
     return int(match[1]) if match else None
 
 
+async def _lock(channel: discord.TextChannel):
+    """Niemand außer dem Bot (und Server-Admins) kann mehr schreiben."""
+    overwrites = channel.overwrites
+    for target, overwrite in overwrites.items():
+        if target.id != channel.guild.me.id:
+            overwrite.send_messages = False
+    await channel.edit(overwrites=overwrites, reason="Ticket wird geschlossen")
+
+
 async def delete_ticket(channel: discord.TextChannel, closed_by: discord.Member):
     """Löscht den Channel. Nur aufrufen, wenn close_ticket "saved" geliefert hat."""
+    before_lock = channel.overwrites
     try:
+        try:
+            await _lock(channel)
+        except discord.HTTPException as e:
+            # Kein Abbruch: Der Nachtrag unten fängt neue Nachrichten trotzdem ab
+            guild_log(channel.guild.id).warning(f"[Tickets] {channel.name} konnte nicht gesperrt werden: {e}")
+
         await channel.send("🔒 **Ticket geschlossen.** Dieser Channel wird in 5 Sekunden gelöscht.")
         await asyncio.sleep(5)
+
+        # Wurde nach dem Speichern noch etwas geschrieben? Dann erst sichern.
+        last_id = await save_transcript(channel, closed_by, _owner_id_from_topic(channel), after_id=_closing.get(channel.id))
+        if last_id is None:
+            await channel.edit(overwrites=before_lock, reason="Schließen abgebrochen")
+            await channel.send("⚠️ Neue Nachrichten konnten nicht gesichert werden. Das Ticket bleibt offen, bitte nochmal schließen.")
+            return
+
         await channel.delete(reason=f"Ticket geschlossen von {closed_by}")
     except discord.NotFound:
         pass  # schon von Hand gelöscht
     except discord.HTTPException as e:
         guild_log(channel.guild.id).error(f"[Tickets] {channel.name} konnte nicht gelöscht werden: {e}")
     finally:
-        _closing.discard(channel.id)
+        _closing.pop(channel.id, None)
 
 
 async def _move_to_archive(
@@ -309,7 +336,6 @@ async def _move_to_archive(
     bot: discord.Client,
     channel: discord.TextChannel,
     closed_by: discord.Member,
-    owner: discord.Member | None,
 ) -> bool:
     """Notlösung, wenn der Verlauf nicht gespeichert werden konnte."""
     archive_category = _ticket_category(channel.guild, "category_closed")
@@ -317,16 +343,18 @@ async def _move_to_archive(
         raise RuntimeError("Ticket-Archiv nicht gefunden – bitte /setup tickets ausführen")
 
     overwrites = channel.overwrites.copy()
+    owner_id = _owner_id_from_topic(channel)
 
     if config.tickets.get("archive", {}).get("hide_from_user", True):
-        if owner:
-            overwrites[owner] = discord.PermissionOverwrite(view_channel=False)
+        # Über die ID statt über das Mitglied: klappt auch, wenn Discord den User gerade nicht liefert
+        for target in list(overwrites):
+            if target.id == owner_id:
+                overwrites[target] = discord.PermissionOverwrite(view_channel=False)
     try:
-        owner_id = owner.id if owner else "unbekannt"
         await channel.edit(
             category=archive_category,
             overwrites=overwrites,
-            topic=f"ARCHIVED |User:{owner_id} | ClosedBy:{closed_by.id}",
+            topic=f"ARCHIVED |User:{owner_id or 'unbekannt'} | ClosedBy:{closed_by.id}",
          reason=f"Ticket archiviert von {closed_by}",
         )
 

@@ -12,7 +12,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from utils.auth import role_at_least
 from utils.config import config
-from utils.guild_config import get_log_channel_id
+from utils.guild_config import get_guild_config, get_log_channel_id
 from utils.logger import logger, log_to_channel, guild_log, parse_log_line, LOG_FILE
 from utils.permissions import get_user_perm_level, has_permission, PermLevel
 
@@ -57,7 +57,7 @@ class Access:
     user: dict
     guild: discord.Guild
     role: str       # Rolle auf DIESEM Server
-    bot_dev: bool   # Dev/Co-Owner/Owner auf dem Hauptserver → darf jeden Server ansehen
+    bot_dev: bool   # Dev-Rolle auf dem Hauptserver → darf jeden Server ansehen
 
     @property
     def can_view(self) -> bool:
@@ -125,9 +125,14 @@ def create_api(bot):
         return LEVEL_TO_ROLE[get_user_perm_level(member)] if member else None
 
     def is_bot_dev(user_id: int) -> bool:
-        # Zählt NUR auf dem Hauptserver – sonst wäre jeder fremde Server-Inhaber automatisch Bot-Dev
-        role = role_in(bot.get_guild(config.guild_id), user_id)
-        return role is not None and role_at_least(role, "dev")
+        """Hat der User die Dev-Rolle auf dem HAUPTSERVER? Nur die zählt:
+        Owner/Co-Owner ohne Dev-Rolle sehen fremde Server nicht."""
+        main_guild = bot.get_guild(config.guild_id)
+        member = main_guild.get_member(user_id) if main_guild else None
+        dev_role_id = get_guild_config(config.guild_id).get_id("roles", "dev")
+        if member is None or not dev_role_id:
+            return False
+        return any(role.id == dev_role_id for role in member.roles)
 
     def accessible_guilds(user_id: int) -> list[tuple[discord.Guild, str]]:
         """Alle Server, die dieser User im Dashboard öffnen darf. Server mit Teamrolle zuerst, Hauptserver davor."""

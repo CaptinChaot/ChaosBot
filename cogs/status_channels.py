@@ -1,21 +1,13 @@
 import discord
 from discord.ext import tasks, commands
-from utils.config import config
-from utils.logger import logger
+from utils.guild_config import get_guild_config
+from utils.logger import guild_log
 import aiohttp
 import asyncio
 
 class StatusChannels(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-
-        # Channel IDs aus config.yaml
-        self.bot_status_channel_id = config.bot_status_vc
-        self.dashboard_status_channel_id = config.dashboard_status_vc
-
-        if not self.bot_status_channel_id or not self.dashboard_status_channel_id:
-            logger.warning("[StatusChannels] Keine Channel-IDs in config.yaml – Cog inaktiv.")
-            return
 
         self.update_status_channels.start()
 
@@ -37,37 +29,27 @@ class StatusChannels(commands.Cog):
 
     @tasks.loop(minutes=5)
     async def update_status_channels(self):
-        guild = self.bot.guilds[0] if self.bot.guilds else None
-        if not guild:
+        # Dashboard nur einmal prüfen, egal wie viele Server es anzeigen
+        dash_online = await self.check_dashboard()
+        bot_name = "🟢 Bot: Aktiv" if self.bot.is_ready() else "🔴 Bot: Inaktiv"
+        dash_name = "🟢 Dashboard: Aktiv" if dash_online else "🔴 Dashboard: Inaktiv"
+
+        for guild in self.bot.guilds:
+            guild_cfg = get_guild_config(guild.id)
+            await self.rename_channel(guild, guild_cfg.get_id("channels", "bot_status"), bot_name)
+            await self.rename_channel(guild, guild_cfg.get_id("channels", "dashboard_status"), dash_name)
+
+    async def rename_channel(self, guild: discord.Guild, channel_id: int, new_name: str):
+        channel = guild.get_channel(channel_id) if channel_id else None
+        if channel is None or channel.name == new_name:
             return
-
-        # Bot Status Channel
-        bot_channel = self.bot.get_channel(self.bot_status_channel_id)
-        if bot_channel:
-            bot_online = self.bot.is_ready()
-            new_name = f"🟢 Bot: Aktiv" if bot_online else f"🔴 Bot: Inaktiv"
-            if bot_channel.name != new_name:
-                try:
-                    await bot_channel.edit(name=new_name)
-                    logger.info(f"[StatusChannels] Bot Status → {new_name}")
-                except discord.Forbidden:
-                    logger.error("[StatusChannels] Keine Berechtigung für Bot-Status Channel.")
-                except discord.HTTPException as e:
-                    logger.error(f"[StatusChannels] HTTP Fehler Bot: {e}")
-
-        # Dashboard Status Channel
-        dash_channel = self.bot.get_channel(self.dashboard_status_channel_id)
-        if dash_channel:
-            dash_online = await self.check_dashboard()
-            new_name = f"🟢 Dashboard: Aktiv" if dash_online else f"🔴 Dashboard: Inaktiv"
-            if dash_channel.name != new_name:
-                try:
-                    await dash_channel.edit(name=new_name)
-                    logger.info(f"[StatusChannels] Dashboard Status → {new_name}")
-                except discord.Forbidden:
-                    logger.error("[StatusChannels] Keine Berechtigung für Dashboard Channel.")
-                except discord.HTTPException as e:
-                    logger.error(f"[StatusChannels] HTTP Fehler Dashboard: {e}")
+        try:
+            await channel.edit(name=new_name)
+            guild_log(guild.id).info(f"[StatusChannels] {guild.name}: {new_name}")
+        except discord.Forbidden:
+            guild_log(guild.id).error(f"[StatusChannels] Keine Berechtigung für Status-Channel auf {guild.name}.")
+        except discord.HTTPException as e:
+            guild_log(guild.id).error(f"[StatusChannels] HTTP Fehler auf {guild.name}: {e}")
 
     @update_status_channels.before_loop
     async def before_update(self):

@@ -1,7 +1,7 @@
 # utils/tickets/views.py
 
 import discord
-from discord.ui import View, Select, Modal, TextInput, Button
+from discord.ui import View, Select, Modal, TextInput, Button, Label, FileUpload
 
 from utils.tickets.constants import TICKET_TYPES
 
@@ -16,12 +16,18 @@ class TicketDescriptionModal(Modal):
         self.ticket_type = ticket_type
 
         self.description = TextInput(
-            label="Beschreibe dein Problem",
             style=discord.TextStyle.paragraph,
             required=True,
             max_length=1500,
         )
-        self.add_item(self.description)
+        self.add_item(Label(text="Beschreibe dein Problem", component=self.description))
+
+        self.files = FileUpload(required=False, min_values=0, max_values=5)
+        self.add_item(Label(
+            text="Screenshots oder Dateien",
+            description="Freiwillig, höchstens 5",
+            component=self.files,
+        ))
 
     async def on_submit(self, interaction: discord.Interaction):
         # ❗ WICHTIG:
@@ -37,6 +43,7 @@ class TicketDescriptionModal(Modal):
             {
                 "type": self.ticket_type,
                 "description": self.description.value,
+                "files": list(self.files.values),
             }
         )
 

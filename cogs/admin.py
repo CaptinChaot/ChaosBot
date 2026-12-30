@@ -21,6 +21,12 @@ class Admin(commands.Cog):
             await interaction.response.send_message("Admin-Commands sind aktuell deaktiviert.", ephemeral=True)
             return
 
+        # /reload betrifft den GANZEN Bot, nicht nur einen Server.
+        # Auf fremden Servern darf das deshalb nur der Bot-Besitzer.
+        if interaction.guild_id != config.guild_id and not await self.bot.is_owner(interaction.user):
+            await interaction.response.send_message("❌ Das darf nur der Bot-Besitzer.", ephemeral=True)
+            return
+
         await interaction.response.defer(ephemeral=True)
 
         # Rest deines Codes bleibt 1:1 gleich

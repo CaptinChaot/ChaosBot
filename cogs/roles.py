@@ -4,8 +4,9 @@ from discord.ext import commands
 
 from utils.decorators import require_perm
 from utils.hardening import can_moderate
-from utils.logger import logger, log_to_channel
+from utils.logger import log_to_channel, guild_log
 from utils.config import config
+from utils.guild_config import get_guild_config, get_log_channel_id
 
 
 class Roles(commands.Cog):
@@ -15,7 +16,8 @@ class Roles(commands.Cog):
     # Hilfsfunktion für Feature-Check
     async def _check_roles_feature(self, interaction: discord.Interaction):
         if not config.features.get("roles", False):
-            await interaction.response.send_message(
+            # followup, weil vorher schon defer() lief
+            await interaction.followup.send(
                 "Rollen-Management ist aktuell deaktiviert.",
                 ephemeral=True
             )
@@ -66,26 +68,18 @@ class Roles(commands.Cog):
                 )
                 return
 
-            # Rollen-Whitelist (optional)
+            # Rollen-Whitelist (Keys aus config.yaml, IDs pro Server)
             allowed_role_names  = getattr(config, "role_management", {}).get("allowed_roles", [])
-            allowed_role_ids = []
-            for name in allowed_role_names:
-                role_id = config.roles.get(name)
-                if role_id is None:
-                    logger.warning(f"Rollen-ID nicht gefunden für '{name}' in config.roles")
-                try:
-                    allowed_role_ids.append(int(role_id))
-                except (ValueError, TypeError):
-                    logger.warning(f"Ungültige Rollen-ID für '{name}' in config.roles: {role_id}")
-                    continue
+            guild_cfg = get_guild_config(interaction.guild_id)
+            allowed_role_ids = {guild_cfg.get_id("roles", name) for name in allowed_role_names} - {0}
 
-            if allowed_role_ids:
-                if role.id not in allowed_role_ids:
-                    await interaction.followup.send(
-                        f"❌ Diese Rolle ({role.name}) darf nicht manuell vergeben werden.",
-                        ephemeral=True
-                    )
-                    return
+            # Leere Liste = nichts erlaubt (vorher: leere Liste = ALLES erlaubt)
+            if role.id not in allowed_role_ids:
+                await interaction.followup.send(
+                    f"❌ Diese Rolle ({role.name}) darf nicht manuell vergeben werden.",
+                    ephemeral=True
+                )
+                return
 
             if role in user.roles:
                 await interaction.followup.send(
@@ -101,11 +95,11 @@ class Roles(commands.Cog):
             )
 
             # Logging
-            logger.info(
+            guild_log(interaction.guild_id).info(
                 f"ROLE ADD | {interaction.user} -> {user} | {role.id}:{role.name}"
             )
 
-            channel_id = int(config.log_channels.get("bot", 0))
+            channel_id = get_log_channel_id(interaction.guild_id, "bot")
             if channel_id:
                 await log_to_channel(
                     self.bot,
@@ -122,8 +116,11 @@ class Roles(commands.Cog):
                 ephemeral=True
             )
 
+        except discord.Forbidden:
+            await interaction.followup.send("❌ Mir fehlt das Recht \"Rollen verwalten\".", ephemeral=True)
+
         except Exception as e:
-            logger.exception(f"Fehler bei /role_add: {e}")
+            guild_log(interaction.guild_id).exception(f"Fehler bei /role_add: {e}")
             if not interaction.response.is_done():
                 await interaction.response.send_message(f"❌ Interner Fehler: {str(e)[:100]}", ephemeral=True)
             else:
@@ -178,11 +175,11 @@ class Roles(commands.Cog):
             )
 
             # Logging
-            logger.info(
+            guild_log(interaction.guild_id).info(
                 f"ROLE REMOVE | {interaction.user} -> {user} | {role.id}:{role.name}"
             )
 
-            channel_id = int(config.log_channels.get("bot", 0))
+            channel_id = get_log_channel_id(interaction.guild_id, "bot")
             if channel_id:
                 await log_to_channel(
                     self.bot,
@@ -199,8 +196,11 @@ class Roles(commands.Cog):
                 ephemeral=True
             )
 
+        except discord.Forbidden:
+            await interaction.followup.send("❌ Mir fehlt das Recht \"Rollen verwalten\".", ephemeral=True)
+
         except Exception as e:
-            logger.exception(f"Fehler bei /role_remove: {e}")
+            guild_log(interaction.guild_id).exception(f"Fehler bei /role_remove: {e}")
             if not interaction.response.is_done():
                 await interaction.response.send_message(f"❌ Interner Fehler: {str(e)[:100]}", ephemeral=True)
             else:

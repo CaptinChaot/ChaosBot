@@ -3,6 +3,7 @@ from utils import guild_settings_db as db
 
 
 GUILD_SELECTIONS = ("roles", "channels", "log_channels", "rules", "tickets", "twitch", "birthday")
+# Dazu kommt Section "automod" (Key "enabled"): Schalter für fremde Server, siehe /setup automod
 
 class GuildConfig:
     def __init__(self, guild_id: int, data:dict):
@@ -12,6 +13,13 @@ class GuildConfig:
 
     def _section(self, name: str) -> dict:
         return self._data.get(name, {})
+
+    def get_id(self, section: str, key: str) -> int:
+        """Channel-/Rollen-ID als Zahl. 0 = nicht eingerichtet."""
+        try:
+            return int(self._section(section).get(key) or 0)
+        except (TypeError, ValueError):
+            return 0
 
     @property
     def roles(self) -> dict:
@@ -40,6 +48,15 @@ class GuildConfig:
     @property
     def birthday(self) -> dict:
         return self._section("birthday")
+
+    @property
+    def automod_enabled(self) -> bool:
+        """Hauptserver: Schalter aus config.yaml. Fremde Server: erst nach /setup automod."""
+        if not config.automod.get("enabled", False):
+            return False
+        if self.guild_id == config.guild_id:
+            return True
+        return self._section("automod").get("enabled") == "1"
 
         #-GLOBAL CONFIGS
     @property
@@ -72,6 +89,13 @@ def _load(guild_id: int) -> GuildConfig:
     for section, key, value in db.get_settings(guild_id):
         data.setdefault(section, {})[key] = value
     return GuildConfig(guild_id, data)
+
+def get_log_channel_id(guild_id: int, key: str) -> int:
+    """Log-Channel ("moderation" oder "bot") des jeweiligen Servers. 0 = keiner."""
+    return get_guild_config(guild_id).get_id("log_channels", key)
+
+def clear_cache(guild_id: int):
+    _cache.pop(guild_id, None)
 
 def update_setting(guild_id: int, section: str, key: str, value):
     db.set_setting(guild_id, section, key, value)

@@ -1,7 +1,8 @@
 import discord
 from utils.permissions import get_user_perm_level, PermLevel
-from utils.logger import logger
+from utils.logger import guild_log
 from utils.config import config
+from utils.guild_config import get_guild_config
 
 STAFF_ROLE_IDS: set[int] =set()
 
@@ -24,7 +25,7 @@ def can_moderate(
     bot: discord.Member | None = interaction.guild.me
 
     if not bot:
-        logger.error("HARDENING | Bot-Mitglied nicht gefunden")
+        guild_log(interaction.guild_id).error("HARDENING | Bot-Mitglied nicht gefunden")
         return False, "Interner Fehler (Bot nicht gefunden)."
 
     # Aktionen OHNE Target (z.B. reload)
@@ -54,10 +55,7 @@ def can_moderate(
     return True, None
 
 def is_staff_role(role: discord.Role) -> bool:
+    guild_cfg = get_guild_config(role.guild.id)
     staff_role_keys = config.role_management.get("staff_roles", [])
-    staff_role_ids = {
-        int(config.roles.get(key))
-        for key in staff_role_keys
-        if config.roles.get(key)
-    }
+    staff_role_ids = {guild_cfg.get_id("roles", key) for key in staff_role_keys} - {0}
     return role.id in staff_role_ids

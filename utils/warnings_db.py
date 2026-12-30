@@ -78,6 +78,11 @@ def count_warnings(guild_id: int, user_id: int) -> int:
         )
         return cur.fetchone()[0]
     
+def count_guild_warnings(guild_id: int) -> int:
+    """Alle Verwarnungen eines Servers, auch von Leuten, die ihn verlassen haben."""
+    with get_connection() as conn:
+        return conn.execute("SELECT COUNT(*) FROM warnings WHERE guild_id = ?", (guild_id,)).fetchone()[0]
+
 def delete_warnings(guild_id: int, user_id: int):
     with get_connection() as conn:
         conn.execute(

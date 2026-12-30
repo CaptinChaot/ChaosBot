@@ -1,0 +1,195 @@
+import re
+import discord
+from discord import app_commands
+from discord.ext import commands
+
+from utils.config import config
+from utils.guild_config import get_guild_config, update_setting
+from utils.logger import guild_log
+from utils.permissions import get_user_perm_level, PermLevel
+
+# Auswahl im Command → (section, key) in guild_settings
+TEXT_CHANNELS = {
+    "Willkommen": ("channels", "welcome_channel"),
+    "Mod-Log": ("log_channels", "moderation"),
+    "Bot-Log": ("log_channels", "bot"),
+    "Geburtstage": ("birthday", "channel_id"),
+    "Ticket-Verlauf": ("log_channels", "tickets"),
+}
+
+# /setup ausschalten: alle Werte, die dafür geleert werden
+TURN_OFF = {name: [target] for name, target in TEXT_CHANNELS.items()} | {
+    "Regeln": [("channels", "rules_channel"), ("rules", "message_id")],
+    "Mitgliederzahl": [("channels", "member_count_vc")],
+    "Tickets": [("tickets", "category_open"), ("tickets", "category_closed")],
+    "Twitch": [("twitch", "username"), ("twitch", "announce_channel"), ("twitch", "announce_role")],
+}
+
+ROLES = {
+    "Owner": "owner",
+    "Co-Owner": "co_owner",
+    "Admin": "admin",
+    "Moderator": "moderator",
+    "Supporter": "supporter",
+    "Mitglied 1": "member_1",
+    "Mitglied 2": "member_2",
+    "Mitglied 3": "member_3",
+    "Mitglied 4": "member_4",
+}
+
+
+def choices(names) -> list[app_commands.Choice[str]]:
+    return [app_commands.Choice(name=name, value=name) for name in names]
+
+
+@app_commands.default_permissions(administrator=True)
+class Setup(commands.GroupCog, group_name="setup", group_description="Richtet den Bot auf diesem Server ein"):
+    def __init__(self, bot: commands.Bot):
+        self.bot = bot
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        """Gilt für alle /setup-Befehle. default_permissions allein reicht nicht,
+        weil man das in den Servereinstellungen ändern kann."""
+        member = interaction.user
+        if interaction.guild_id == config.guild_id:
+            # Hauptserver: nur Owner. Sonst könnte sich ein Admin selbst zum Bot-Owner machen.
+            allowed = member.id == interaction.guild.owner_id or get_user_perm_level(member) >= PermLevel.OWNER
+        else:
+            allowed = member.guild_permissions.administrator
+        if not allowed:
+            await interaction.response.send_message("❌ Du darfst den Bot hier nicht einrichten.", ephemeral=True)
+        return allowed
+
+    def save(self, interaction: discord.Interaction, section: str, key: str, value):
+        update_setting(interaction.guild_id, section, key, value)
+        guild_log(interaction.guild_id).info(f"SETUP | {interaction.guild.name} | {interaction.user} | {section}.{key} = {value}")
+
+    @app_commands.command(name="channel", description="Legt einen Text-Channel fest (abschalten: /setup ausschalten)")
+    @app_commands.choices(wofuer=choices(TEXT_CHANNELS))
+    async def channel(self, interaction: discord.Interaction, wofuer: str, channel: discord.TextChannel):
+        perms = channel.permissions_for(interaction.guild.me)
+        if not (perms.view_channel and perms.send_messages and perms.embed_links and perms.attach_files):
+            await interaction.response.send_message(
+                f"❌ In {channel.mention} fehlen mir Rechte: Kanal ansehen, Nachrichten senden, Links einbetten, Dateien anhängen.",
+                ephemeral=True)
+            return
+        section, key = TEXT_CHANNELS[wofuer]
+        self.save(interaction, section, key, channel.id)
+        await interaction.response.send_message(f"✅ {wofuer}: {channel.mention}", ephemeral=True)
+
+    @app_commands.command(name="ausschalten", description="Schaltet eine Funktion auf diesem Server aus")
+    @app_commands.choices(wofuer=choices(TURN_OFF))
+    async def ausschalten(self, interaction: discord.Interaction, wofuer: str):
+        for section, key in TURN_OFF[wofuer]:
+            self.save(interaction, section, key, None)
+        await interaction.response.send_message(f"✅ {wofuer}: ausgeschaltet", ephemeral=True)
+
+    @app_commands.command(name="rolle", description="Legt fest, welche Rolle welches Bot-Level hat")
+    @app_commands.choices(level=choices(ROLES))
+    async def rolle(self, interaction: discord.Interaction, level: str, rolle: discord.Role):
+        if rolle.is_default():
+            await interaction.response.send_message("❌ @everyone geht hier nicht.", ephemeral=True)
+            return
+        self.save(interaction, "roles", ROLES[level], rolle.id)
+        await interaction.response.send_message(f"✅ {level}: {rolle.mention}", ephemeral=True)
+
+    @app_commands.command(name="rolle_entfernen", description="Nimmt einem Bot-Level die Rolle wieder weg")
+    @app_commands.choices(level=choices(ROLES))
+    async def rolle_entfernen(self, interaction: discord.Interaction, level: str):
+        self.save(interaction, "roles", ROLES[level], None)
+        await interaction.response.send_message(f"✅ {level}: entfernt", ephemeral=True)
+
+    @app_commands.command(name="tickets", description="Legt die Kategorien für offene und archivierte Tickets fest")
+    async def tickets(self, interaction: discord.Interaction, offen: discord.CategoryChannel, archiv: discord.CategoryChannel):
+        if offen == archiv:
+            await interaction.response.send_message("❌ Bitte zwei verschiedene Kategorien nehmen.", ephemeral=True)
+            return
+        self.save(interaction, "tickets", "category_open", offen.id)
+        self.save(interaction, "tickets", "category_closed", archiv.id)
+        await interaction.response.send_message(
+            f"✅ Tickets: offen in **{offen.name}**, Archiv in **{archiv.name}**.\n"
+            "Jetzt im gewünschten Channel `/send_ticket_panel` ausführen.", ephemeral=True)
+
+    @app_commands.command(name="regeln", description="Rolle vergeben, wenn jemand mit ✅ auf die Regeln reagiert")
+    @app_commands.describe(nachricht_id="ID der Regel-Nachricht", rolle="Rolle, die man dafür bekommt")
+    async def regeln(self, interaction: discord.Interaction, channel: discord.TextChannel, nachricht_id: str, rolle: discord.Role):
+        await interaction.response.defer(ephemeral=True)
+        if rolle.is_default() or rolle.managed or rolle >= interaction.guild.me.top_role:
+            await interaction.followup.send(
+                "❌ Diese Rolle kann ich nicht vergeben. Zieh meine Bot-Rolle darüber.", ephemeral=True)
+            return
+        try:
+            message = await channel.fetch_message(int(nachricht_id))
+            await message.add_reaction("✅")
+        except (ValueError, discord.NotFound):
+            await interaction.followup.send("❌ Nachricht in diesem Channel nicht gefunden.", ephemeral=True)
+            return
+        except discord.HTTPException as e:
+            await interaction.followup.send(f"❌ Ich kann dort nicht reagieren: {e}", ephemeral=True)
+            return
+        self.save(interaction, "channels", "rules_channel", channel.id)
+        self.save(interaction, "rules", "message_id", message.id)
+        self.save(interaction, "rules", "reaction_role", "rules_role")
+        self.save(interaction, "roles", "rules_role", rolle.id)
+        await interaction.followup.send(f"✅ Wer dort mit ✅ reagiert, bekommt {rolle.mention}.", ephemeral=True)
+
+    @app_commands.command(name="mitgliederzahl", description="Voice-Channel, der die Mitgliederzahl anzeigt")
+    async def mitgliederzahl(self, interaction: discord.Interaction, channel: discord.VoiceChannel):
+        if not channel.name.startswith("👥"):
+            await interaction.response.send_message(
+                "❌ Der Channel wird umbenannt. Damit es nicht den falschen trifft, muss sein Name mit 👥 anfangen.",
+                ephemeral=True)
+            return
+        self.save(interaction, "channels", "member_count_vc", channel.id)
+        await interaction.response.send_message(f"✅ Mitgliederzahl: {channel.mention}", ephemeral=True)
+
+    @app_commands.command(name="twitch", description="Kündigt an, wenn ein Twitch-Kanal live geht")
+    @app_commands.describe(rolle="Wird bei jeder Ankündigung gepingt (optional)")
+    async def twitch(self, interaction: discord.Interaction, kanalname: str, channel: discord.TextChannel, rolle: discord.Role | None = None):
+        if not re.fullmatch(r"[A-Za-z0-9_]{3,25}", kanalname):
+            await interaction.response.send_message("❌ Nur den Twitch-Namen angeben, keinen Link.", ephemeral=True)
+            return
+        self.save(interaction, "twitch", "username", kanalname.lower())
+        self.save(interaction, "twitch", "announce_channel", channel.id)
+        self.save(interaction, "twitch", "announce_role", rolle.id if rolle else None)
+        await interaction.response.send_message(
+            f"✅ **{kanalname}** wird in {channel.mention} angekündigt.", ephemeral=True)
+
+    @app_commands.command(name="automod", description="Schaltet AutoMod (Spam, Caps, Blacklist) an oder aus")
+    async def automod(self, interaction: discord.Interaction, an: bool):
+        if interaction.guild_id == config.guild_id:
+            await interaction.response.send_message(
+                "ℹ️ Auf dem Hauptserver steht das in der config.yaml.", ephemeral=True)
+            return
+        self.save(interaction, "automod", "enabled", "1" if an else "0")
+        await interaction.response.send_message(
+            f"✅ AutoMod ist {'an. Verwarnungen führen automatisch zu Timeout, Kick und Bann.' if an else 'aus.'}",
+            ephemeral=True)
+
+    @app_commands.command(name="anzeigen", description="Zeigt, was auf diesem Server eingerichtet ist")
+    async def anzeigen(self, interaction: discord.Interaction):
+        cfg = get_guild_config(interaction.guild_id)
+
+        def mention(section: str, key: str, prefix: str = "#") -> str:
+            value = cfg.get_id(section, key)
+            return f"<{prefix}{value}>" if value else "—"
+
+        channels = [f"**{name}:** {mention(*target)}" for name, target in TEXT_CHANNELS.items()]
+        channels += [
+            f"**Regeln:** {mention('channels', 'rules_channel')}",
+            f"**Mitgliederzahl:** {mention('channels', 'member_count_vc')}",
+            f"**Tickets offen:** {mention('tickets', 'category_open')}",
+            f"**Tickets Archiv:** {mention('tickets', 'category_closed')}",
+            f"**Twitch:** {cfg.twitch.get('username') or '—'} → {mention('twitch', 'announce_channel')}",
+            f"**AutoMod:** {'an' if cfg.automod_enabled else 'aus'}",
+        ]
+        roles = [f"**{name}:** {mention('roles', key, '@&')}" for name, key in ROLES.items()]
+
+        embed = discord.Embed(title="⚙️ Bot-Einrichtung", color=discord.Color.blurple())
+        embed.add_field(name="Funktionen", value="\n".join(channels), inline=False)
+        embed.add_field(name="Rollen", value="\n".join(roles), inline=False)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+async def setup(bot: commands.Bot):
+    await bot.add_cog(Setup(bot))

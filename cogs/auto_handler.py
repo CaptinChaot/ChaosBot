@@ -3,7 +3,8 @@ import time
 from collections import defaultdict
 from discord.ext import commands
 from utils.config import config
-from utils.logger import logger, log_to_channel
+from utils.guild_config import get_guild_config, get_log_channel_id
+from utils.logger import log_to_channel, guild_log
 from utils.warnings_db import add_warning, count_warnings
 from utils.moderation_utils import handle_auto_actions
 from utils.permissions import get_user_perm_level, PermLevel
@@ -22,11 +23,23 @@ class AutoHandler(commands.Cog):
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message):
-        if not self.automod_cfg.get("enabled", False):
+        await self._handle_message(message)
+
+    @commands.Cog.listener()
+    async def on_raw_message_edit(self, payload: discord.RawMessageUpdateEvent):
+        # "raw", damit auch alte Nachrichten geprüft werden, die der Bot nicht mehr im Speicher hat.
+        # Ohne edited_at war es keine echte Bearbeitung (z.B. lädt Discord nur eine Link-Vorschau nach).
+        if payload.message.edited_at is None:
             return
+        await self._handle_message(payload.message, edited=True)
+
+    async def _handle_message(self, message: discord.Message, edited: bool = False):
         if message.author.bot:
             return
-        if not message.guild:
+        # Webhooks und Nachrichten von Leuten, die schon weg sind, haben keine Mitglieds-Daten
+        if not message.guild or not isinstance(message.author, discord.Member):
+            return
+        if not get_guild_config(message.guild.id).automod_enabled:
             return
 
         member = message.author
@@ -35,7 +48,7 @@ class AutoHandler(commands.Cog):
         if get_user_perm_level(member) >= PermLevel.SUPPORT:
             return
 
-        triggered, reason = self._check_message(message, member)
+        triggered, reason = self._check_message(message, member, check_spam=not edited)
         if not triggered:
             return
 
@@ -51,7 +64,7 @@ class AutoHandler(commands.Cog):
     # Check-Logik
     # ─────────────────────────────────────────
 
-    def _check_message(self, message: discord.Message, member: discord.Member) -> tuple[bool, str]:
+    def _check_message(self, message: discord.Message, member: discord.Member, check_spam: bool = True) -> tuple[bool, str]:
         # 1. Blacklist
         blacklist_cfg = self.automod_cfg.get("blacklist", {})
         if blacklist_cfg.get("enabled", False):
@@ -76,7 +89,7 @@ class AutoHandler(commands.Cog):
 
         # 3. Spam
         spam_cfg = self.automod_cfg.get("spam", {})
-        if spam_cfg.get("enabled", False):
+        if check_spam and spam_cfg.get("enabled", False):
             limit = spam_cfg.get("message_limit", 5)
             window = spam_cfg.get("time_window", 5)
             now = time.time()
@@ -109,7 +122,7 @@ class AutoHandler(commands.Cog):
         )
         total_warnings = count_warnings(guild_id=guild.id, user_id=member.id)
 
-        logger.info(f"[AutoMod] WARN | {member} | Grund: {reason} | Total: {total_warnings}")
+        guild_log(member.guild.id).info(f"[AutoMod] WARN | {member} | Grund: {reason} | Total: {total_warnings}")
 
         # DM an User
         try:
@@ -122,7 +135,7 @@ class AutoHandler(commands.Cog):
             pass
 
         # Modlog
-        channel_id = int(config.log_channels.get("moderation", 0))
+        channel_id = get_log_channel_id(guild.id, "moderation")
         if channel_id:
             await log_to_channel(
                 self.bot,

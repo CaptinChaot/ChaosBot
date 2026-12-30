@@ -1,8 +1,8 @@
 import discord
 import random
 from discord.ext import commands
-from utils.config import config
-from utils.logger import logger
+from utils.guild_config import get_guild_config
+from utils.logger import guild_log
 from utils.member_log_db import log_member_event
 
 class Welcome(commands.Cog):
@@ -30,13 +30,12 @@ class Welcome(commands.Cog):
             event="join",
             account_created_at=member.created_at
         )
-        channel_id = config.welcome_channel
+        channel_id = get_guild_config(member.guild.id).get_id("channels", "welcome_channel")
         if not channel_id:
-            logger.warning("Willkommensnachrichten deaktiviert – welcome_channel nicht in config.yaml gesetzt")
-            return
+            return  # auf diesem Server nicht eingerichtet
         channel = member.guild.get_channel(channel_id)
         if not channel:
-            logger.error(f"Willkommensnachrichten aktiviert, aber Kanal mit ID {channel_id} nicht gefunden")
+            guild_log(member.guild.id).error(f"Willkommensnachrichten aktiviert, aber Kanal mit ID {channel_id} nicht gefunden")
             return
 
         # Zufälliges Template auswählen
@@ -55,7 +54,10 @@ class Welcome(commands.Cog):
         )
         embed.set_thumbnail(url=member.display_avatar.url)
         embed.timestamp = discord.utils.utcnow()
-        await channel.send(embed=embed)
+        try:
+            await channel.send(embed=embed)
+        except discord.HTTPException as e:
+            guild_log(member.guild.id).warning(f"Willkommensnachricht konnte nicht gesendet werden: {e}")
 
     @commands.Cog.listener()
     async def on_member_remove(self, member: discord.Member):

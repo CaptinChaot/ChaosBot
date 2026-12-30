@@ -1,10 +1,12 @@
+import calendar
 import discord
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 from discord.ext import commands, tasks
 from discord import app_commands
 from utils.config import config
-from utils.logger import logger
+from utils.guild_config import get_guild_config
+from utils.logger import logger, guild_log
 from utils.birthday_db import (save_birthday, get_birthday, get_todays_birthdays, delete_birthday)
 
 # Der Container läuft auf UTC – Geburtstage sollen aber um Mitternacht DEUTSCHER Zeit kommen
@@ -22,7 +24,6 @@ def safe_birthday_date(year: int, month: int, day: int) -> datetime:
 class Birthday(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-        self.channel_id = config.birthday.get("channel_id", 0)
         self.check_birthdays.start()
 
     def cog_unload(self):
@@ -40,15 +41,14 @@ class Birthday(commands.Cog):
             await interaction.followup.send("Ungültiges Datum. Bitte gib dein Geburtstag im Format TT.MM.JJJJ ein.")
             return
         
-        today: datetime = datetime.now()
-        if jahr > today.year:
-            await interaction.followup.send("Ungültiges Jahr. Bitte gib ein Jahr an, das in der Vergangenheit liegt.")
+        if jahr < 1900 or datetime(jahr, monat, tag).date() > datetime.now(BERLIN).date():
+            await interaction.followup.send("Ungültiges Jahr. Das Datum muss zwischen 1900 und heute liegen.")
             return
         save_birthday(interaction.guild_id, interaction.user.id, tag, monat, jahr)
         await interaction.followup.send(f"Dein Geburtstag wurde gespeichert: **{tag:02d}.{monat:02d}.{jahr}**",
                                         ephemeral=True)
         # Kein komplettes Geburtsdatum mehr ins Log – das landet sonst im Dashboard
-        logger.info(f"[Birthday] {interaction.user} hat seinen Geburtstag eingetragen")
+        guild_log(interaction.guild_id).info(f"[Birthday] {interaction.user} hat seinen Geburtstag eingetragen")
 
     @app_commands.command(name="birthday", description="Zeigt deinen Geburtstag an")
     async def birthday(self, interaction: discord.Interaction):
@@ -77,21 +77,34 @@ class Birthday(commands.Cog):
     @tasks.loop(time=time(hour=0, minute=0, tzinfo=BERLIN))
     async def check_birthdays(self):
         now = datetime.now(BERLIN)
-        if not self.channel_id:
+        for guild in self.bot.guilds:
+            try:
+                await self.announce_for_guild(guild, now)
+            except Exception as e:
+                # Fehler auf einem Server darf die anderen nicht blockieren
+                guild_log(guild.id).error(f"[Birthday] Fehler auf {guild.name}: {e}")
+
+    async def announce_for_guild(self, guild: discord.Guild, now: datetime):
+        channel_id = get_guild_config(guild.id).get_id("birthday", "channel_id")
+        if not channel_id:
             return
-    
-        channel = self.bot.get_channel(self.channel_id)
+
+        channel = guild.get_channel(channel_id)
         if not channel:
-            logger.warning(f"Birthday channel {self.channel_id} not found.")
+            guild_log(guild.id).warning(f"[Birthday] Channel {channel_id} auf {guild.name} nicht gefunden.")
             return
-    
-        user_ids = get_todays_birthdays(channel.guild.id, now.day, now.month)
+
+        user_ids = get_todays_birthdays(guild.id, now.day, now.month)
+        # Wer am 29.02. geboren ist, wird in Nicht-Schaltjahren am 01.03. gefeiert
+        if (now.day, now.month) == (1, 3) and not calendar.isleap(now.year):
+            user_ids += get_todays_birthdays(guild.id, 29, 2)
+
         for user_id in user_ids:
-            member = channel.guild.get_member(user_id)
+            member = guild.get_member(user_id)
             if not member:
                 continue
 
-            bd = get_birthday(channel.guild_id, user_id)
+            bd = get_birthday(guild.id, user_id)
             age = now.year - bd['year']
 
             embed = discord.Embed(
@@ -101,7 +114,7 @@ class Birthday(commands.Cog):
             )
             embed.set_thumbnail(url=member.display_avatar.url)
             await channel.send(embed=embed)
-            logger.info(f"Birthday announcement sent for {member}")
+            guild_log(guild.id).info(f"Birthday announcement sent for {member}")
 
     @check_birthdays.before_loop
     async def before_check_birthdays(self):
@@ -110,7 +123,7 @@ class Birthday(commands.Cog):
     @commands.Cog.listener()
     async def on_member_remove(self, member):
         delete_birthday(member.guild.id, member.id)
-        logger.info(f"Deleted birthday for {member} (ID: {member.id}).")
+        guild_log(member.guild.id).info(f"Deleted birthday for {member} (ID: {member.id}).")
 
 async def setup(bot: commands.Bot):
     if config.features.get("birthday", False):

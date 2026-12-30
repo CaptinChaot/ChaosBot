@@ -133,8 +133,8 @@ tickets:
   archive:
     hide_from_user: true
     lock_user_message: true
-    #Maximale Anzahl offener Tickets pro User 
-    max_open_per_user: 6
+  #Maximale Anzahl offener Tickets pro User
+  max_open_per_user: 6
 
 twitch:
   # client_id / client_secret stehen jetzt in der .env (TWITCH_CLIENT_ID / TWITCH_CLIENT_SECRET)
@@ -168,3 +168,4 @@ data_retention:
   warnings_months_since_last: 18   # Monate, wie lange Warnungen gespeichert werden, seit der letzten Warnung
   giveaways_days_after_end: 30     # Tage, wie lange Giveaways nach Ende gespeichert werden
   tickets_days_after_close: 180    # archivierte Ticket-Channels
+  left_guild_days: 30              # Alle Daten eines Servers, X Tage nachdem der Bot ihn verlassen hat

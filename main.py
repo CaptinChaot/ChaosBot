@@ -7,7 +7,7 @@ import uvicorn
 from api.app import create_api
 from discord.ext import commands
 from dotenv import load_dotenv
-from utils.logger import logger, log_to_channel
+from utils.logger import logger, guild_log
 from utils.hardening import STAFF_ROLE_IDS
 from utils.config import config
 from discord import app_commands
@@ -16,6 +16,8 @@ from utils.birthday_db import init_birthday_db
 from utils.giveaway_db import init_giveaway_db
 from utils.member_log_db import init_member_log_db
 from utils.guild_settings_db import init_guild_settings_db
+from utils.transcript_db import init_transcript_db, init_ticket_numbers
+from utils.left_guilds import init_left_guilds
 from utils.guild_config import seed_from_config 
 
 # ──────────────────────────────────────────────
@@ -140,6 +142,9 @@ init_birthday_db()
 init_giveaway_db()
 init_member_log_db()
 init_guild_settings_db()
+init_transcript_db()
+init_ticket_numbers()
+init_left_guilds()
 if seed_from_config(config.guild_id):
     logger.info(f"✅ Guild Settings für {config.guild_id} aus config.yaml übernommen")
 
@@ -149,11 +154,15 @@ class ChaosBot(commands.Bot):
             command_prefix="!",
             intents=intents,
             help_command=None,
+            # Commands nur auf Servern, nicht in DMs (dort gibt es keine Rollen/Channels)
+            allowed_contexts=app_commands.AppCommandContext(guild=True),
+            allowed_installs=app_commands.AppInstallationType(guild=True),
         )
 
     async def setup_hook(self):
         # Alle Cogs mit ihrer Ladebedingung
         cogs = {
+            "setup":            True,  # ← immer laden, sonst lassen sich neue Server nicht einrichten
             "admin":            config.features.get("admin", False),
             "fun":              config.features.get("fun", False),
             "roles":            config.features.get("roles", False),
@@ -191,10 +200,21 @@ class ChaosBot(commands.Bot):
         if failed_cogs:
             logger.warning(f"⚠️ Cogs mit Fehlern: {', '.join(failed_cogs)}")
             
-        guild = discord.Object(id=config.guild_id)
-        self.tree.copy_global_to(guild=guild)
-        await self.tree.sync(guild=guild)
-        logger.info(f"Slash-Commands auf Guild {config.guild_id} gesynct")
+        # Commands global registrieren → sie gelten auf allen Servern
+        synced = await self.tree.sync()
+        logger.info(f"{len(synced)} Slash-Commands global gesynct")
+
+        # Alte server-eigene Commands vom Hauptserver entfernen, sonst stehen dort alle doppelt
+        main_guild = discord.Object(id=config.guild_id)
+        self.tree.clear_commands(guild=main_guild)
+        await self.tree.sync(guild=main_guild)
+
+    async def on_guild_join(self, guild: discord.Guild):
+        logger.info(f"➕ Neuer Server: {guild.name} ({guild.id}) | {guild.member_count} Mitglieder")
+
+    async def on_guild_remove(self, guild: discord.Guild):
+        # Daten bleiben noch 30 Tage, falls der Bot nur versehentlich gekickt wurde (siehe utils/left_guilds.py)
+        logger.info(f"➖ Server verlassen: {guild.name} ({guild.id})")
 
 bot = ChaosBot()
 
@@ -220,11 +240,23 @@ async def on_app_command_error(interaction: discord.Interaction, error: app_comm
             await interaction.response.send_message("❌ Du hast keine Berechtigung.", ephemeral=True)
         return
     
-    logger.error(f"Fehler bei Slash Command: {root_error}")
-    if interaction.response.is_done():
-        return
+    name = interaction.command.qualified_name if interaction.command else "?"
+    log = guild_log(interaction.guild_id) if interaction.guild_id else logger
+    log.error(f"Fehler bei /{name}: {root_error}", exc_info=root_error)
 
-    await interaction.response.send_message("❌ Ein interner Fehler ist aufgetreten.", ephemeral=True)
+    if isinstance(root_error, discord.Forbidden):
+        text = "❌ Mir fehlen dafür Rechte auf diesem Server."
+    else:
+        text = "❌ Ein interner Fehler ist aufgetreten."
+
+    try:
+        if interaction.response.is_done():
+            # Nach defer() MUSS eine Antwort kommen, sonst steht da ewig "denkt nach..."
+            await interaction.followup.send(text, ephemeral=True)
+        else:
+            await interaction.response.send_message(text, ephemeral=True)
+    except discord.HTTPException as e:
+        log.warning(f"Fehlermeldung zu /{name} konnte nicht gesendet werden: {e}")
 
 if __name__ == "__main__":
     bot.run(TOKEN)

@@ -1,0 +1,107 @@
+/* Hinweis: aside.fixed und main.ml-64 statt nur aside/main, sonst gewinnen die Tailwind-Klassen. */
+/* Handy-Ansicht der Panels. Am PC (ab 901px) ändert sich nur der Pfeil der Server-Auswahl.
+   Wird nach tailwind.css geladen. Das Menü selbst steuert menu.js. */
+
+/* Server-Auswahl: sichtbarer Pfeil, auch am iPhone */
+#guildSelect {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 2.25rem;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%239ca3af' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem;
+}
+
+/* Lange Servernamen nicht an die Beschriftung kleben */
+#serverName { margin-left: 0.75rem; text-align: right; overflow-wrap: anywhere; }
+
+.menu-bar,
+.menu-overlay { display: none; }
+
+@media (max-width: 900px) {
+  /* Obere Leiste mit Menü-Knopf */
+  .menu-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    position: fixed;
+    inset: 0 0 auto 0;
+    height: 3.5rem;
+    padding: 0 0.75rem;
+    background: #030303;
+    border-bottom: 1px solid #1f2937;
+    z-index: 30;
+  }
+  .menu-bar button {
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.4rem;
+    line-height: 1;
+    color: #fff;
+    border: 1px solid #1f2937;
+    border-radius: 0.6rem;
+    background: #090909;
+  }
+  .menu-bar span {
+    color: #fff;
+    font-weight: 700;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* Sidebar liegt links außerhalb und fährt über den Inhalt */
+  body > aside.fixed {
+    width: min(18rem, 85vw);
+    height: 100dvh;
+    top: 0;
+    left: 0;
+    overflow-y: auto;
+    z-index: 45;
+    transform: translateX(-100%);
+    visibility: hidden; /* geschlossen: auch nicht per Tastatur oder Screenreader erreichbar */
+    transition: transform 0.2s ease, visibility 0.2s;
+  }
+  body > aside.fixed > * { flex-shrink: 0; }
+  body.menu-open > aside.fixed { transform: none; visibility: visible; }
+  body.menu-open { overflow: hidden; }
+  body.menu-open > .menu-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.7);
+    z-index: 40;
+  }
+
+  /* Inhalt über die volle Breite */
+  body > main.ml-64 {
+    margin-left: 0;
+    padding: 4.75rem 1rem 1.5rem;
+    min-width: 0;
+    width: 100%;
+  }
+  body > main header,
+  body > main header > div { flex-wrap: wrap; gap: 0.75rem; }
+  body > main .p-6 { padding: 1.1rem; }
+
+  /* Rasterspalten dürfen schmaler werden als ihr Inhalt */
+  body > main .grid > *, body > main .flex > * { min-width: 0; }
+
+  /* Lange Namen und Log-Zeilen umbrechen statt abschneiden */
+  #logBox, #userList, #cmdOutput { overflow-wrap: anywhere; }
+  #logBox { overflow-y: auto; }
+
+  /* Unter 16px zoomt das iPhone beim Antippen in Eingabefelder rein */
+  input, select, textarea { font-size: 16px !important; }
+
+  /* "Mod Actions"-Fenster auf /dashboard */
+  #modModal { overflow-y: auto; }
+  #modModal > .relative { margin-top: 1rem; padding: 0.75rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body > aside.fixed { transition: none; }
+}

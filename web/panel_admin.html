@@ -6,6 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   
   <link rel="stylesheet" href="/web/assets/tailwind.css">
+  <link rel="stylesheet" href="/web/assets/layout.css">
+  <script src="/web/assets/guilds.js"></script>
+  <script src="/web/assets/menu.js"></script>
 
   <style>
     .hud-bg {
@@ -302,8 +305,8 @@ async function loadUserInfo() {
       av.classList.remove("hidden");
     }
 
-    // Dev Bot Button nur für dev/owner
-    if (user.role === "dev" || user.role === "owner") {
+    // Dev-Panel nur für Bot-Devs (Rolle auf dem Hauptserver)
+    if (user.bot_dev) {
       document.getElementById("devBotBtn").classList.remove("hidden");
     }
 
@@ -388,7 +391,7 @@ const logBox = document.getElementById("logBox");
 function pushLogLine(line) {
   const el = document.createElement("div");
   el.className = "log-item bg-[#0b0b0b] border border-gray-800 rounded-xl px-4 py-2 text-gray-300 hover:shadow-glowSoft transition";
-  el.textContent = `[${new Date().toLocaleTimeString()}] ${line}`;
+  el.textContent = line; // Zeit steht schon in der Log-Zeile
   logBox.prepend(el);
   if (logBox.children.length > 14) logBox.removeChild(logBox.lastChild);
 }
@@ -418,9 +421,9 @@ document.querySelectorAll("[data-action]").forEach(btn => {
         credentials: "include"
       });
       const data = await res.json();
-      state.className = "text-green-400";
-      state.textContent = data.message || "ok";
-      pushLogLine(`${action} | ${target_id} | ${reason}`);
+      state.className = data.ok ? "text-green-400" : "text-chaosRed";
+      state.textContent = data.message || data.detail || "Fehler";
+      if (data.ok) pushLogLine(`${action} | ${target_id} | ${reason}`);
     } catch (e) {
       state.className = "text-gray-400";
       state.textContent = "Fehler";
@@ -454,7 +457,8 @@ async function loadLogs() {
     const res = await fetch(API_BASE + "/api/logs", { credentials: "include" });
     if (!res.ok) return;
     const data = await res.json();
-    (data.logs || []).forEach(line => pushLogLine(line));
+    // API liefert die neueste Zeile zuerst, pushLogLine setzt jede Zeile nach oben
+    (data.logs || []).slice(0, 14).reverse().forEach(line => pushLogLine(line));
   } catch (e) { console.error(e); }
 }
 </script>

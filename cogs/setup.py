@@ -22,6 +22,7 @@ TURN_OFF = {name: [target] for name, target in TEXT_CHANNELS.items()} | {
     "Regeln": [("channels", "rules_channel"), ("rules", "message_id")],
     "Mitgliederzahl": [("channels", "member_count_vc")],
     "Tickets": [("tickets", "category_open"), ("tickets", "category_closed")],
+    "Support-Warteraum": [("support", "waiting_room"), ("support", "ping_channel")],
     "Twitch": [("twitch", "username"), ("twitch", "announce_channel"), ("twitch", "announce_role")],
 }
 
@@ -110,6 +111,35 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
             f"✅ Tickets: offen in **{offen.name}**, Archiv in **{archiv.name}**.\n"
             "Jetzt im gewünschten Channel `/send_ticket_panel` ausführen.", ephemeral=True)
 
+    @app_commands.command(name="support", description="Meldet dem Team, wenn jemand im Support-Warteraum ist")
+    @app_commands.describe(warteraum="Sprachchannel, in dem die Leute warten", ping_channel="Textchannel, in dem das Team gepingt wird")
+    async def support(self, interaction: discord.Interaction, warteraum: discord.VoiceChannel, ping_channel: discord.TextChannel):
+        guild = interaction.guild
+        perms = ping_channel.permissions_for(guild.me)
+        if not (perms.view_channel and perms.send_messages):
+            await interaction.response.send_message(
+                f"❌ In {ping_channel.mention} fehlen mir Rechte: Kanal ansehen, Nachrichten senden.", ephemeral=True)
+            return
+        if not warteraum.permissions_for(guild.me).view_channel:
+            await interaction.response.send_message(
+                f"❌ Ich kann {warteraum.mention} nicht sehen. Gib mir dort „Kanal ansehen“.", ephemeral=True)
+            return
+        self.save(interaction, "support", "waiting_room", warteraum.id)
+        self.save(interaction, "support", "ping_channel", ping_channel.id)
+
+        # Alles, was den Ping oder das Rüberziehen später still scheitern lassen würde, gleich hier sagen
+        lines = [f"✅ Wer in {warteraum.mention} wartet, wird in {ping_channel.mention} gemeldet."]
+        role = guild.get_role(get_guild_config(guild.id).get_id("roles", "supporter"))
+        if role is None:
+            lines.append("⚠️ Es gibt noch keine Supporter-Rolle, also wird niemand gepingt → `/setup rolle`")
+        elif not (role.mentionable or perms.mention_everyone):
+            lines.append(f"⚠️ Ich darf {role.mention} nicht pingen. Erlaube bei der Rolle, dass jeder sie erwähnen darf.")
+        if not warteraum.permissions_for(guild.me).move_members:
+            lines.append("⚠️ Mir fehlt „Mitglieder verschieben“. Ohne das Recht kann ich niemanden rüberziehen.")
+        if ping_channel.permissions_for(guild.default_role).view_channel:
+            lines.append(f"⚠️ {ping_channel.mention} ist für alle sichtbar. Besser nur fürs Team freigeben.")
+        await interaction.response.send_message("\n".join(lines), ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
     @app_commands.command(name="regeln", description="Rolle vergeben, wenn jemand mit ✅ auf die Regeln reagiert")
     @app_commands.describe(nachricht_id="ID der Regel-Nachricht", rolle="Rolle, die man dafür bekommt")
     async def regeln(self, interaction: discord.Interaction, channel: discord.TextChannel, nachricht_id: str, rolle: discord.Role):
@@ -180,6 +210,7 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
             f"**Mitgliederzahl:** {mention('channels', 'member_count_vc')}",
             f"**Tickets offen:** {mention('tickets', 'category_open')}",
             f"**Tickets Archiv:** {mention('tickets', 'category_closed')}",
+            f"**Support-Warteraum:** {mention('support', 'waiting_room')} → {mention('support', 'ping_channel')}",
             f"**Twitch:** {cfg.twitch.get('username') or '—'} → {mention('twitch', 'announce_channel')}",
             f"**AutoMod:** {'an' if cfg.automod_enabled else 'aus'}",
         ]

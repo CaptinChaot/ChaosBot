@@ -167,6 +167,7 @@ class ChaosBot(commands.Bot):
             "fun":              config.features.get("fun", False),
             "roles":            config.features.get("roles", False),
             "moderation":       config.features.get("moderation", False),
+            "support":          True,  # ← tut nichts, bis /setup support benutzt wird
             "tickets":          config.tickets.get("enabled", False),
             "dev":              True,  # ← immer laden für Sync & Debugging
             "welcome":          config.features.get("welcome", False), # ← Welcome nur laden, wenn aktiviert

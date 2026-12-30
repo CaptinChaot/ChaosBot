@@ -23,6 +23,17 @@ class AutoHandler(commands.Cog):
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message):
+        await self._handle_message(message)
+
+    @commands.Cog.listener()
+    async def on_raw_message_edit(self, payload: discord.RawMessageUpdateEvent):
+        # "raw", damit auch alte Nachrichten geprüft werden, die der Bot nicht mehr im Speicher hat.
+        # Ohne edited_at war es keine echte Bearbeitung (z.B. lädt Discord nur eine Link-Vorschau nach).
+        if payload.message.edited_at is None:
+            return
+        await self._handle_message(payload.message, edited=True)
+
+    async def _handle_message(self, message: discord.Message, edited: bool = False):
         if message.author.bot:
             return
         # Webhooks und Nachrichten von Leuten, die schon weg sind, haben keine Mitglieds-Daten
@@ -37,7 +48,7 @@ class AutoHandler(commands.Cog):
         if get_user_perm_level(member) >= PermLevel.SUPPORT:
             return
 
-        triggered, reason = self._check_message(message, member)
+        triggered, reason = self._check_message(message, member, check_spam=not edited)
         if not triggered:
             return
 
@@ -53,7 +64,7 @@ class AutoHandler(commands.Cog):
     # Check-Logik
     # ─────────────────────────────────────────
 
-    def _check_message(self, message: discord.Message, member: discord.Member) -> tuple[bool, str]:
+    def _check_message(self, message: discord.Message, member: discord.Member, check_spam: bool = True) -> tuple[bool, str]:
         # 1. Blacklist
         blacklist_cfg = self.automod_cfg.get("blacklist", {})
         if blacklist_cfg.get("enabled", False):
@@ -78,7 +89,7 @@ class AutoHandler(commands.Cog):
 
         # 3. Spam
         spam_cfg = self.automod_cfg.get("spam", {})
-        if spam_cfg.get("enabled", False):
+        if check_spam and spam_cfg.get("enabled", False):
             limit = spam_cfg.get("message_limit", 5)
             window = spam_cfg.get("time_window", 5)
             now = time.time()

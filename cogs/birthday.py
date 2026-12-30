@@ -30,7 +30,7 @@ class Birthday(commands.Cog):
         self.check_birthdays.cancel()
 
 
-    @app_commands.command(name="set_birthday", description="trage dein Geburtstag ein")
+    @app_commands.command(name="set_birthday", description="Trage deinen Geburtstag ein")
     @app_commands.describe(tag="Tag (1-31)", monat="Monat (1-12)", jahr="Jahr")
     async def set_birthday(self, interaction: discord.Interaction, tag: int, monat: int, jahr: int):
         await interaction.response.defer(ephemeral=True)

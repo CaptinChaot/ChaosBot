@@ -455,7 +455,8 @@ async function loadLogs() {
     const res = await fetch(API_BASE + "/api/logs", { credentials: "include" });
     if (!res.ok) return;
     const data = await res.json();
-    (data.logs || []).forEach(line => pushLogLine(line));
+    // API liefert die neueste Zeile zuerst, pushLogLine setzt jede Zeile nach oben
+    (data.logs || []).slice(0, 14).reverse().forEach(line => pushLogLine(line));
   } catch (e) { console.error(e); }
 }
 </script>

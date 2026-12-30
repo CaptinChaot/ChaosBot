@@ -302,32 +302,55 @@ async def _lock(channel: discord.TextChannel):
     await channel.edit(overwrites=overwrites, reason="Ticket wird geschlossen")
 
 
+async def _save_late_messages(channel: discord.TextChannel, closed_by: discord.Member) -> bool:
+    """
+    Sichert alles, was nach dem ersten Verlauf noch geschrieben wurde. Wiederholt das, bis nichts
+    Neues mehr da ist: Auch während des Hochladens kann noch jemand schreiben (z.B. Admins trotz Sperre).
+    """
+    last_id = _closing.get(channel.id) or channel.id
+    for _ in range(5):
+        newest = await save_transcript(channel, closed_by, _owner_id_from_topic(channel), after_id=last_id)
+        if newest is None:
+            return False
+        if newest == last_id:
+            return True  # nichts Neues mehr → jetzt darf gelöscht werden
+        last_id = newest
+    return False  # da schreibt jemand ununterbrochen, dann lieber offen lassen
+
+
+async def _reopen(channel: discord.TextChannel, overwrites: dict):
+    """Schließen hat nicht geklappt → Sperre wieder aufheben."""
+    try:
+        await channel.edit(overwrites=overwrites, reason="Schließen abgebrochen")
+        await channel.send("⚠️ Das Ticket konnte nicht geschlossen werden und bleibt offen. Bitte nochmal versuchen.")
+    except discord.HTTPException as e:
+        guild_log(channel.guild.id).error(f"[Tickets] {channel.name} konnte nicht entsperrt werden: {e}")
+
+
 async def delete_ticket(channel: discord.TextChannel, closed_by: discord.Member):
     """Löscht den Channel. Nur aufrufen, wenn close_ticket "saved" geliefert hat."""
     before_lock = channel.overwrites
+    gone = False
     try:
         try:
             await _lock(channel)
         except discord.HTTPException as e:
-            # Kein Abbruch: Der Nachtrag unten fängt neue Nachrichten trotzdem ab
+            # Kein Abbruch: _save_late_messages fängt neue Nachrichten trotzdem ab
             guild_log(channel.guild.id).warning(f"[Tickets] {channel.name} konnte nicht gesperrt werden: {e}")
 
         await channel.send("🔒 **Ticket geschlossen.** Dieser Channel wird in 5 Sekunden gelöscht.")
         await asyncio.sleep(5)
 
-        # Wurde nach dem Speichern noch etwas geschrieben? Dann erst sichern.
-        last_id = await save_transcript(channel, closed_by, _owner_id_from_topic(channel), after_id=_closing.get(channel.id))
-        if last_id is None:
-            await channel.edit(overwrites=before_lock, reason="Schließen abgebrochen")
-            await channel.send("⚠️ Neue Nachrichten konnten nicht gesichert werden. Das Ticket bleibt offen, bitte nochmal schließen.")
-            return
-
-        await channel.delete(reason=f"Ticket geschlossen von {closed_by}")
+        if await _save_late_messages(channel, closed_by):
+            await channel.delete(reason=f"Ticket geschlossen von {closed_by}")
+            gone = True
     except discord.NotFound:
-        pass  # schon von Hand gelöscht
+        gone = True  # schon von Hand gelöscht
     except discord.HTTPException as e:
         guild_log(channel.guild.id).error(f"[Tickets] {channel.name} konnte nicht gelöscht werden: {e}")
     finally:
+        if not gone:
+            await _reopen(channel, before_lock)
         _closing.pop(channel.id, None)
 
 

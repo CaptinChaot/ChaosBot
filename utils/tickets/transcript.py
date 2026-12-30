@@ -68,6 +68,7 @@ async def save_transcript(channel: discord.TextChannel, closed_by: discord.Membe
             )
             save_transcript_message(guild.id, target.id, sent.id)
         return True
-    except discord.HTTPException as e:
+    except Exception as e:
+        # Bewusst alles abfangen: Bei JEDEM Fehler bleibt das Ticket erhalten
         guild_log(guild.id).error(f"[Tickets] Verlauf von {channel.name} konnte nicht gespeichert werden: {e}")
         return False

@@ -172,7 +172,7 @@ class Tickets(commands.Cog):
                 elif result == "archived":
                     await interaction.followup.send(
                         "🗂 Der Verlauf konnte nicht gespeichert werden, deshalb wurde das Ticket nur archiviert. "
-                        "Bitte Log-Channel und meine Rechte dort prüfen (Dateien anhängen).", ephemeral=True)
+                        "Meist fehlt der Log-Channel, mir fehlen dort Rechte, oder ein Anhang ist zu groß.", ephemeral=True)
 
         except PermissionError as perm_err:
             guild_log(interaction.guild_id).info(f"Kein Claim/Close möglich – fehlende Berechtigung: {perm_err}")

@@ -10,6 +10,7 @@ from utils.permissions import get_user_perm_level, PermLevel
 from utils.logger import log_to_channel, guild_log
 from utils.tickets.constants import TICKET_TYPES
 from utils.tickets.transcript import save_transcript
+from utils.transcript_db import next_ticket_number
 
 
 # ==================================================
@@ -81,17 +82,6 @@ async def _count_open_tickets(guild: discord.Guild, user_id: int) -> int:
             count += 1
     return count
 
-async def  _count_all_tickets(guild: discord.Guild, user_id: int) -> int:
-    count = 0
-    for cat_key in ["category_open", "category_closed"]:
-        category = _ticket_category(guild, cat_key)
-        if not category:
-            continue
-        for channel in category.channels:
-            if channel.topic and f"user:{user_id}" in channel.topic.lower():
-                count += 1
-    return count            
-
 async def _has_ticket_of_type(guild: discord.Guild, user_id: int, ticket_type: str) -> bool:
     category = _ticket_category(guild, "category_open")
     if not category:
@@ -158,7 +148,7 @@ async def create_ticket_channel(
             manage_channels=True, manage_messages=True
         )
 
-    ticket_number = (await _count_all_tickets(guild, user.id)) + 1
+    ticket_number = next_ticket_number(guild.id)
     channel_name = f"{ticket_type}-{user.name}-{ticket_number}".lower()[:90]
     topic = f"OPEN | User:{user.id} | Type:{ticket_type}"
 
@@ -261,6 +251,7 @@ async def close_ticket(
     """
     Schließt ein Ticket. Rückgabe:
       "saved"    → Verlauf liegt im Log-Channel, der Channel kann gelöscht werden (delete_ticket)
+      "busy"     → wird gerade schon geschlossen (Doppelklick)
       "archived" → Verlauf ließ sich nicht speichern, Ticket wurde stattdessen ins Archiv verschoben
       None       → nichts passiert
     """
@@ -271,7 +262,7 @@ async def close_ticket(
         return None
 
     if channel.id in _closing:
-        return None
+        return "busy"
     _closing[channel.id] = 0
 
     last_id = None

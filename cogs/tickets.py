@@ -169,6 +169,8 @@ class Tickets(commands.Cog):
                     # Erst antworten, dann löschen – danach gibt es den Channel nicht mehr
                     await interaction.followup.send("✅ Verlauf gespeichert.", ephemeral=True)
                     await delete_ticket(interaction.channel, interaction.user)
+                elif result == "busy":
+                    await interaction.followup.send("⏳ Dieses Ticket wird gerade schon geschlossen.", ephemeral=True)
                 elif result == "archived":
                     await interaction.followup.send(
                         "🗂 Der Verlauf konnte nicht gespeichert werden, deshalb wurde das Ticket nur archiviert. "

@@ -16,7 +16,7 @@ from utils.birthday_db import init_birthday_db
 from utils.giveaway_db import init_giveaway_db
 from utils.member_log_db import init_member_log_db
 from utils.guild_settings_db import init_guild_settings_db
-from utils.transcript_db import init_transcript_db
+from utils.transcript_db import init_transcript_db, init_ticket_numbers
 from utils.left_guilds import init_left_guilds
 from utils.guild_config import seed_from_config 
 
@@ -143,6 +143,7 @@ init_giveaway_db()
 init_member_log_db()
 init_guild_settings_db()
 init_transcript_db()
+init_ticket_numbers()
 init_left_guilds()
 if seed_from_config(config.guild_id):
     logger.info(f"✅ Guild Settings für {config.guild_id} aus config.yaml übernommen")

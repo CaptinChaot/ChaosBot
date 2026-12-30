@@ -1,4 +1,4 @@
-"""Merkt sich, wo Ticket-Verläufe gepostet wurden, damit sie nach Ablauf der Frist gelöscht werden."""
+"""Ticket-Daten: fortlaufende Nummern und wo Verläufe gepostet wurden (für das Löschen nach Ablauf der Frist)."""
 import sqlite3
 from pathlib import Path
 
@@ -18,6 +18,24 @@ def init_transcript_db():
                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
         """)
+
+def init_ticket_numbers():
+    with get_connection() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS ticket_numbers (
+                guild_id INTEGER PRIMARY KEY,
+                last_number INTEGER NOT NULL
+            )
+        """)
+
+def next_ticket_number(guild_id: int) -> int:
+    """Zählt pro Server hoch. Ein einziger Befehl, damit zwei gleichzeitige Tickets nie dieselbe Nummer bekommen."""
+    with get_connection() as conn:
+        return conn.execute(
+            "INSERT INTO ticket_numbers (guild_id, last_number) VALUES (?, 1) "
+            "ON CONFLICT(guild_id) DO UPDATE SET last_number = last_number + 1 RETURNING last_number",
+            (guild_id,)
+        ).fetchall()[0][0]
 
 def save_transcript_message(guild_id: int, channel_id: int, message_id: int):
     with get_connection() as conn:

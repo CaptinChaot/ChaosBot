@@ -9,6 +9,7 @@ GUILD_TABLES = [
     (guild_settings_db.get_connection, "guild_settings"),
     (member_log_db.get_connection, "member_log"),
     (transcript_db.get_connection, "transcripts"),
+    (transcript_db.get_connection, "ticket_numbers"),
     (warnings_db.get_connection, "warnings"),
     (warnings_db.get_connection, "punishments"),
     (giveaway_db.get_connection, "giveaways"),

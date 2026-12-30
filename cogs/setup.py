@@ -14,6 +14,7 @@ TEXT_CHANNELS = {
     "Mod-Log": ("log_channels", "moderation"),
     "Bot-Log": ("log_channels", "bot"),
     "Geburtstage": ("birthday", "channel_id"),
+    "Ticket-Verlauf": ("log_channels", "tickets"),
 }
 
 ROLES = {
@@ -60,9 +61,9 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
     async def channel(self, interaction: discord.Interaction, wofuer: str, channel: discord.TextChannel | None = None):
         if channel:
             perms = channel.permissions_for(interaction.guild.me)
-            if not (perms.view_channel and perms.send_messages and perms.embed_links):
+            if not (perms.view_channel and perms.send_messages and perms.embed_links and perms.attach_files):
                 await interaction.response.send_message(
-                    f"❌ In {channel.mention} fehlen mir Rechte: Kanal ansehen, Nachrichten senden, Links einbetten.",
+                    f"❌ In {channel.mention} fehlen mir Rechte: Kanal ansehen, Nachrichten senden, Links einbetten, Dateien anhängen.",
                     ephemeral=True)
                 return
         section, key = TEXT_CHANNELS[wofuer]

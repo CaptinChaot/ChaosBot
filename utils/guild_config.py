@@ -94,6 +94,9 @@ def get_log_channel_id(guild_id: int, key: str) -> int:
     """Log-Channel ("moderation" oder "bot") des jeweiligen Servers. 0 = keiner."""
     return get_guild_config(guild_id).get_id("log_channels", key)
 
+def clear_cache(guild_id: int):
+    _cache.pop(guild_id, None)
+
 def update_setting(guild_id: int, section: str, key: str, value):
     db.set_setting(guild_id, section, key, value)
     _cache.pop(guild_id, None)

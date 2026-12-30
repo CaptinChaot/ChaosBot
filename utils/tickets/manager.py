@@ -1,11 +1,15 @@
 # utils/tickets/manager.py
 
+import asyncio
+import re
+
 import discord
 from utils.config import config
 from utils.guild_config import get_guild_config, get_log_channel_id
 from utils.permissions import get_user_perm_level, PermLevel
 from utils.logger import log_to_channel, guild_log
 from utils.tickets.constants import TICKET_TYPES
+from utils.tickets.transcript import save_transcript
 
 
 # ==================================================
@@ -239,28 +243,80 @@ async def claim_ticket(
 
 
 # ==================================================
-# Ticket archivieren
+# Ticket schließen
 # ==================================================
 
-async def archive_ticket(
+_closing: set[int] = set()  # Tickets, die gerade geschlossen werden (Doppelklick-Schutz)
+
+
+async def close_ticket(
     *,
     bot: discord.Client,
     channel: discord.TextChannel,
     closed_by: discord.Member,
-):
+) -> str | None:
+    """
+    Schließt ein Ticket. Rückgabe:
+      "saved"    → Verlauf liegt im Log-Channel, der Channel kann gelöscht werden (delete_ticket)
+      "archived" → Verlauf ließ sich nicht speichern, Ticket wurde stattdessen ins Archiv verschoben
+      None       → nichts passiert
+    """
     level = get_user_perm_level(closed_by)
-    guild_log(channel.guild.id).debug(f"Archive-Versuch von {closed_by} in ({closed_by.id}) – Level: {level}")
     if level < PermLevel.SUPPORT:
-        guild_log(channel.guild.id).info(f"Archivieren abgelehnt – unzureichende Berechtigung (Level {level})")
-        await channel.send("❌ Du hast keine Berechtigung zum Archivieren.", delete_after=15)
-        return False
-    
+        guild_log(channel.guild.id).info(f"Schließen abgelehnt – unzureichende Berechtigung (Level {level})")
+        await channel.send("❌ Du hast keine Berechtigung zum Schließen.", delete_after=15)
+        return None
+
+    if channel.id in _closing:
+        return None
+    _closing.add(channel.id)
+
+    saved = False
+    try:
+        owner = await _get_ticket_owner(channel)
+        saved = await save_transcript(channel, closed_by, owner.id if owner else _owner_id_from_topic(channel))
+        if saved:
+            guild_log(channel.guild.id).info(f"[Tickets] {channel.name} geschlossen von {closed_by}")
+            return "saved"
+        return "archived" if await _move_to_archive(bot=bot, channel=channel, closed_by=closed_by, owner=owner) else None
+    finally:
+        if not saved:
+            _closing.discard(channel.id)
+
+
+def _owner_id_from_topic(channel: discord.TextChannel) -> int | None:
+    """Auch wenn der Ersteller den Server schon verlassen hat."""
+    match = re.search(r"user:\s*(\d+)", channel.topic or "", re.IGNORECASE)
+    return int(match[1]) if match else None
+
+
+async def delete_ticket(channel: discord.TextChannel, closed_by: discord.Member):
+    """Löscht den Channel. Nur aufrufen, wenn close_ticket "saved" geliefert hat."""
+    try:
+        await channel.send("🔒 **Ticket geschlossen.** Dieser Channel wird in 5 Sekunden gelöscht.")
+        await asyncio.sleep(5)
+        await channel.delete(reason=f"Ticket geschlossen von {closed_by}")
+    except discord.NotFound:
+        pass  # schon von Hand gelöscht
+    except discord.HTTPException as e:
+        guild_log(channel.guild.id).error(f"[Tickets] {channel.name} konnte nicht gelöscht werden: {e}")
+    finally:
+        _closing.discard(channel.id)
+
+
+async def _move_to_archive(
+    *,
+    bot: discord.Client,
+    channel: discord.TextChannel,
+    closed_by: discord.Member,
+    owner: discord.Member | None,
+) -> bool:
+    """Notlösung, wenn der Verlauf nicht gespeichert werden konnte."""
     archive_category = _ticket_category(channel.guild, "category_closed")
     if not archive_category:
         raise RuntimeError("Ticket-Archiv nicht gefunden – bitte /setup tickets ausführen")
 
     overwrites = channel.overwrites.copy()
-    owner = await _get_ticket_owner(channel)
 
     if config.tickets.get("archive", {}).get("hide_from_user", True):
         if owner:

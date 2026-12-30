@@ -7,6 +7,8 @@ from utils.logger import logger, guild_log
 from utils.member_log_db import cleanup_member_log
 from utils.warnings_db import cleanup_old_warnings
 from utils.giveaway_db import cleanup_old_giveaways
+from utils.left_guilds import cleanup_left_guilds
+from utils.transcript_db import get_old_transcripts, delete_transcript_entry
 
 
 class DataCleanupCog(commands.Cog):
@@ -22,8 +24,26 @@ class DataCleanupCog(commands.Cog):
         for guild in self.bot.guilds:
             try:
                 deleted += await self.cleanup_guild_tickets(guild, days)
+                deleted += await self.cleanup_transcripts(guild, days)
             except Exception:
                 guild_log(guild.id).exception(f"[DataCleanup] Fehler beim Ticket-Archiv auf {guild.name}.")
+        return deleted
+
+    async def cleanup_transcripts(self, guild: discord.Guild, days: int) -> int:
+        """Löscht Ticket-Verläufe, deren Frist abgelaufen ist, aus dem Log-Channel."""
+        deleted = 0
+        for channel_id, message_id in get_old_transcripts(guild.id, days):
+            channel = guild.get_channel(channel_id)
+            try:
+                if channel:
+                    await channel.get_partial_message(message_id).delete()
+                    deleted += 1
+            except discord.NotFound:
+                pass  # schon von Hand gelöscht
+            except discord.HTTPException as e:
+                guild_log(guild.id).warning(f"[DataCleanup] Ticket-Verlauf nicht löschbar, neuer Versuch morgen: {e}")
+                continue
+            delete_transcript_entry(message_id)
         return deleted
 
     async def cleanup_guild_tickets(self, guild: discord.Guild, days: int) -> int:
@@ -64,10 +84,13 @@ class DataCleanupCog(commands.Cog):
             warnings = cleanup_old_warnings(retention.get("warnings_months_since_last", 18))
             giveaways = cleanup_old_giveaways(retention.get("giveaways_days_after_end",30))
             tickets = await self.cleanup_archived_tickets(retention.get("tickets_days_after_close", 180))
+            left = cleanup_left_guilds({g.id for g in self.bot.guilds}, retention.get("left_guild_days", 30))
+            if left:
+                logger.info(f"[DataCleanup] Alle Daten verlassener Server gelöscht: {left}")
             logger.info(
                 f"[DataCleanup] Gelöscht {members} Member-Log Einträge, "
                 f"{warnings} Warnungen, {giveaways} alte Giveaways,"
-                f" {tickets} archivierte Ticket-Channels."
+                f" {tickets} Tickets/Verläufe."
             )
         except Exception:
             logger.exception("[DataCleanup] Fehler beim Bereinigen der Datenbank.")

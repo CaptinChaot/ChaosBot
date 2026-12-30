@@ -5,7 +5,7 @@ from discord import app_commands
 from utils.logger import logger, guild_log
 from utils.config import config
 from utils.tickets.views import TicketPanelView, TicketChannelView
-from utils.tickets.manager import create_ticket_channel, claim_ticket, archive_ticket, tickets_ready
+from utils.tickets.manager import create_ticket_channel, claim_ticket, close_ticket, delete_ticket, tickets_ready
 from utils.permissions import get_user_perm_level, PermLevel
 
 
@@ -160,13 +160,19 @@ class Tickets(commands.Cog):
                     await interaction.followup.send("✅ Ticket geclaimed.", ephemeral=True)
 
             elif custom_id == "ticket_close":
-                success = await archive_ticket(
+                result = await close_ticket(
                     bot=self.bot,
                     channel=interaction.channel,
                     closed_by=interaction.user
                 )
-                if success:
-                    await interaction.followup.send("🗂 Ticket archiviert.", ephemeral=True)
+                if result == "saved":
+                    # Erst antworten, dann löschen – danach gibt es den Channel nicht mehr
+                    await interaction.followup.send("✅ Verlauf gespeichert.", ephemeral=True)
+                    await delete_ticket(interaction.channel, interaction.user)
+                elif result == "archived":
+                    await interaction.followup.send(
+                        "🗂 Der Verlauf konnte nicht gespeichert werden, deshalb wurde das Ticket nur archiviert. "
+                        "Bitte Log-Channel und meine Rechte dort prüfen (Dateien anhängen).", ephemeral=True)
 
         except PermissionError as perm_err:
             guild_log(interaction.guild_id).info(f"Kein Claim/Close möglich – fehlende Berechtigung: {perm_err}")

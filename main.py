@@ -16,6 +16,8 @@ from utils.birthday_db import init_birthday_db
 from utils.giveaway_db import init_giveaway_db
 from utils.member_log_db import init_member_log_db
 from utils.guild_settings_db import init_guild_settings_db
+from utils.transcript_db import init_transcript_db
+from utils.left_guilds import init_left_guilds
 from utils.guild_config import seed_from_config 
 
 # ──────────────────────────────────────────────
@@ -140,6 +142,8 @@ init_birthday_db()
 init_giveaway_db()
 init_member_log_db()
 init_guild_settings_db()
+init_transcript_db()
+init_left_guilds()
 if seed_from_config(config.guild_id):
     logger.info(f"✅ Guild Settings für {config.guild_id} aus config.yaml übernommen")
 
@@ -208,7 +212,7 @@ class ChaosBot(commands.Bot):
         logger.info(f"➕ Neuer Server: {guild.name} ({guild.id}) | {guild.member_count} Mitglieder")
 
     async def on_guild_remove(self, guild: discord.Guild):
-        # Daten bleiben gespeichert, falls der Bot nur versehentlich gekickt wurde
+        # Daten bleiben noch 30 Tage, falls der Bot nur versehentlich gekickt wurde (siehe utils/left_guilds.py)
         logger.info(f"➖ Server verlassen: {guild.name} ({guild.id})")
 
 bot = ChaosBot()

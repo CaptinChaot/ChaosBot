@@ -6,7 +6,7 @@ from utils.decorators import require_perm
 from utils.hardening import can_moderate
 from utils.logger import logger, log_to_channel
 from utils.config import config
-from utils.guild_config import get_log_channel_id
+from utils.guild_config import get_guild_config, get_log_channel_id
 
 
 class Roles(commands.Cog):
@@ -68,19 +68,10 @@ class Roles(commands.Cog):
                 )
                 return
 
-            # Rollen-Whitelist (optional)
+            # Rollen-Whitelist (Keys aus config.yaml, IDs pro Server)
             allowed_role_names  = getattr(config, "role_management", {}).get("allowed_roles", [])
-            allowed_role_ids = []
-            for name in allowed_role_names:
-                role_id = config.roles.get(name)
-                if role_id is None:
-                    logger.warning(f"Rollen-ID nicht gefunden für '{name}' in config.roles")
-                    continue
-                try:
-                    allowed_role_ids.append(int(role_id))
-                except (ValueError, TypeError):
-                    logger.warning(f"Ungültige Rollen-ID für '{name}' in config.roles: {role_id}")
-                    continue
+            guild_cfg = get_guild_config(interaction.guild_id)
+            allowed_role_ids = {guild_cfg.get_id("roles", name) for name in allowed_role_names} - {0}
 
             # Leere Liste = nichts erlaubt (vorher: leere Liste = ALLES erlaubt)
             if role.id not in allowed_role_ids:

@@ -11,7 +11,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from utils.auth import role_at_least
 from utils.config import config
-from utils.guild_config import get_log_channel_id
+from utils.guild_config import get_guild_config, get_log_channel_id
 from utils.logger import logger, log_to_channel, LOG_FILE
 from utils.permissions import get_user_perm_level, has_permission, PermLevel
 
@@ -52,9 +52,11 @@ MAX_TIMEOUT_MINUTES = 28 * 24 * 60  # Discord erlaubt max. 28 Tage
 
 def role_from_ids(role_ids: set[int]) -> str:
     """Sucht die höchste Dashboard-Rolle anhand der Discord-Rollen-IDs."""
+    # Dashboard läuft vorerst nur für den Hauptserver (Server-Auswahl = Schritt 7)
+    guild_cfg = get_guild_config(config.guild_id)
     for config_key, dashboard_role in ROLE_ORDER:
-        role_id = config.roles.get(config_key)
-        if role_id and int(role_id) in role_ids:
+        role_id = guild_cfg.get_id("roles", config_key)
+        if role_id and role_id in role_ids:
             return dashboard_role
     return "user"
 

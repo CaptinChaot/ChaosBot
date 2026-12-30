@@ -1,6 +1,7 @@
 import discord
 from enum import IntEnum
 from utils.config import config
+from utils.guild_config import get_guild_config
 
 class PermLevel(IntEnum):
     MEMBER = 0
@@ -11,23 +12,29 @@ class PermLevel(IntEnum):
     CO_OWNER = 35
     OWNER = 40
 
-def get_role_to_level() -> dict:
-    mapping = {
-        # Member-Rollen
-        config.roles.get("member_1"): PermLevel.MEMBER,
-        config.roles.get("member_2"): PermLevel.MEMBER,
-        config.roles.get("member_3"): PermLevel.MEMBER,
-        config.roles.get("member_4"): PermLevel.MEMBER,
+# Rollen-Key (wie in config.yaml / guild_settings) → Level
+ROLE_KEY_TO_LEVEL = {
+    "member_1": PermLevel.MEMBER,
+    "member_2": PermLevel.MEMBER,
+    "member_3": PermLevel.MEMBER,
+    "member_4": PermLevel.MEMBER,
+    "supporter": PermLevel.SUPPORT,
+    "moderator": PermLevel.MOD,
+    "admin": PermLevel.ADMIN,
+    "dev": PermLevel.DEV,
+    "co_owner": PermLevel.CO_OWNER,
+    "owner": PermLevel.OWNER,
+}
 
-        # Staff-Rollen
-        config.roles.get("supporter"): PermLevel.SUPPORT,
-        config.roles.get("moderator"): PermLevel.MOD,
-        config.roles.get("admin"): PermLevel.ADMIN,
-        config.roles.get("dev"): PermLevel.DEV,
-        config.roles.get("owner"): PermLevel.OWNER,
-        config.roles.get("co_owner"): PermLevel.CO_OWNER,
-    }
-    return {role_id: level for role_id, level in mapping.items() if role_id is not None}
+def get_role_to_level(guild_id: int) -> dict[int, PermLevel]:
+    """Rollen-ID → Level, mit den Rollen DIESES Servers."""
+    guild_cfg = get_guild_config(guild_id)
+    mapping = {}
+    for key, level in ROLE_KEY_TO_LEVEL.items():
+        role_id = guild_cfg.get_id("roles", key)
+        if role_id:
+            mapping[role_id] = max(level, mapping.get(role_id, level))
+    return mapping
 
 
 def get_user_perm_level(member: discord.Member) -> PermLevel:
@@ -40,7 +47,17 @@ def get_user_perm_level(member: discord.Member) -> PermLevel:
         return PermLevel.OWNER
     
     highest = PermLevel.MEMBER
-    role_to_level = get_role_to_level()
+
+    # Fremde Server haben am Anfang keine Rollen eingerichtet. Damit dort trotzdem
+    # jemand Rechte hat: Server-Inhaber = OWNER, Discord-Admins = ADMIN.
+    # Auf dem Hauptserver zählen weiterhin nur die Rollen.
+    if member.guild.id != config.guild_id:
+        if member.id == member.guild.owner_id:
+            return PermLevel.OWNER
+        if member.guild_permissions.administrator:
+            highest = PermLevel.ADMIN
+
+    role_to_level = get_role_to_level(member.guild.id)
     for role in member.roles:
         level = role_to_level.get(role.id)
         if level and level > highest:

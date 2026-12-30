@@ -540,6 +540,15 @@ class Moderation(commands.Cog):
             clear_ban(guild.id, user.id)
             guild_log(guild.id).info(f"UNBAN | {user} ({user.id}) | Bann aus DB entfernt")
 
+    @commands.Cog.listener()
+    async def on_member_update(self, before: discord.Member, after: discord.Member):
+        """Timeout von Hand in Discord aufgehoben → DB zieht nach."""
+        if before.timed_out_until is None or after.timed_out_until is not None:
+            return
+        if get_user_status(after.guild.id, after.id)["timeout_until"]:
+            clear_timeout(after.guild.id, after.id)
+            guild_log(after.guild.id).info(f"UNTIMEOUT | {after} ({after.id}) | Timeout aus DB entfernt")
+
     @app_commands.command(name="userinfo", description="Zeigt Informationen an")
     @app_commands.describe(
         user="User, über den Informationen angezeigt werden sollen"

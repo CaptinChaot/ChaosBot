@@ -1,6 +1,4 @@
 import discord
-from datetime import datetime
-from discord.utils import utcnow
 from utils.warnings_db import (
     get_user_status,
     save_timeout,
@@ -23,14 +21,11 @@ async def sync_user_state(
     db_timeout = status["timeout_until"]
     discord_timeout = member.is_timed_out()
 
-    # DB -> Discord
+    # Discord hat recht: Ist dort kein Timeout aktiv, wurde er aufgehoben oder ist abgelaufen.
+    # (Verlassen und neu beitreten umgeht einen Timeout nicht, Discord behält ihn.)
     if db_timeout and not discord_timeout:
-        if db_timeout > utcnow():
-            await member.timeout(db_timeout, reason="Sync: DB → Discord")
-            actions.append("Timeout aus DB erneut gesetzt")
-        else:
-            clear_timeout(guild.id, member.id)  # normale Funktion → kein await
-            actions.append("Abgelaufenen Timeout aus DB gelöscht")
+        clear_timeout(guild.id, member.id)  # normale Funktion → kein await
+        actions.append("Aufgehobenen oder abgelaufenen Timeout aus DB gelöscht")
     # Discord -> DB
     if discord_timeout and not db_timeout:
         save_timeout(guild.id, member.id, member.timed_out_until)

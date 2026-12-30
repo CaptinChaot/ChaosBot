@@ -109,6 +109,16 @@ def create_api(bot):
 
     app.mount("/web/assets", StaticFiles(directory="web/assets"), name="assets")
 
+    @app.middleware("http")
+    async def cache_rules(request: Request, call_next):
+        """Ohne diese Angabe zeigen Browser nach einem Update noch tagelang die alte Seite."""
+        response = await call_next(request)
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"  # Mitglieder, Logs usw. nie speichern
+        elif not request.url.path.endswith(".png"):
+            response.headers["Cache-Control"] = "no-cache"  # speichern ja, aber jedes Mal nachfragen
+        return response
+
     # ──────────────────────────────────────────────
     # Helfer
     # ──────────────────────────────────────────────

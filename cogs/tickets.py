@@ -179,6 +179,8 @@ class Tickets(commands.Cog):
             guild_log(interaction.guild_id).exception(f"Ticket-Button Fehler ({custom_id}): {e}")
             if not interaction.response.is_done():
                 await interaction.response.send_message(f"❌ Unerwarteter Fehler: {str(e)[:100]}", ephemeral=True)
+            else:
+                await interaction.followup.send(f"❌ Fehler: {str(e)[:100]}", ephemeral=True)
 
 
 async def setup(bot: commands.Bot):

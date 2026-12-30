@@ -54,7 +54,10 @@ class Welcome(commands.Cog):
         )
         embed.set_thumbnail(url=member.display_avatar.url)
         embed.timestamp = discord.utils.utcnow()
-        await channel.send(embed=embed)
+        try:
+            await channel.send(embed=embed)
+        except discord.HTTPException as e:
+            guild_log(member.guild.id).warning(f"Willkommensnachricht konnte nicht gesendet werden: {e}")
 
     @commands.Cog.listener()
     async def on_member_remove(self, member: discord.Member):

@@ -116,6 +116,9 @@ class Roles(commands.Cog):
                 ephemeral=True
             )
 
+        except discord.Forbidden:
+            await interaction.followup.send("❌ Mir fehlt das Recht \"Rollen verwalten\".", ephemeral=True)
+
         except Exception as e:
             guild_log(interaction.guild_id).exception(f"Fehler bei /role_add: {e}")
             if not interaction.response.is_done():
@@ -192,6 +195,9 @@ class Roles(commands.Cog):
                 f"✅ {role.mention} wurde von {user.mention} entfernt.",
                 ephemeral=True
             )
+
+        except discord.Forbidden:
+            await interaction.followup.send("❌ Mir fehlt das Recht \"Rollen verwalten\".", ephemeral=True)
 
         except Exception as e:
             guild_log(interaction.guild_id).exception(f"Fehler bei /role_remove: {e}")

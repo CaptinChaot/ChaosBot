@@ -7,7 +7,7 @@ import uvicorn
 from api.app import create_api
 from discord.ext import commands
 from dotenv import load_dotenv
-from utils.logger import logger, log_to_channel
+from utils.logger import logger, guild_log
 from utils.hardening import STAFF_ROLE_IDS
 from utils.config import config
 from discord import app_commands
@@ -235,11 +235,23 @@ async def on_app_command_error(interaction: discord.Interaction, error: app_comm
             await interaction.response.send_message("❌ Du hast keine Berechtigung.", ephemeral=True)
         return
     
-    logger.error(f"Fehler bei Slash Command: {root_error}")
-    if interaction.response.is_done():
-        return
+    name = interaction.command.qualified_name if interaction.command else "?"
+    log = guild_log(interaction.guild_id) if interaction.guild_id else logger
+    log.error(f"Fehler bei /{name}: {root_error}", exc_info=root_error)
 
-    await interaction.response.send_message("❌ Ein interner Fehler ist aufgetreten.", ephemeral=True)
+    if isinstance(root_error, discord.Forbidden):
+        text = "❌ Mir fehlen dafür Rechte auf diesem Server."
+    else:
+        text = "❌ Ein interner Fehler ist aufgetreten."
+
+    try:
+        if interaction.response.is_done():
+            # Nach defer() MUSS eine Antwort kommen, sonst steht da ewig "denkt nach..."
+            await interaction.followup.send(text, ephemeral=True)
+        else:
+            await interaction.response.send_message(text, ephemeral=True)
+    except discord.HTTPException as e:
+        log.warning(f"Fehlermeldung zu /{name} konnte nicht gesendet werden: {e}")
 
 if __name__ == "__main__":
     bot.run(TOKEN)

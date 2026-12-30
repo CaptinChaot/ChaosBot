@@ -148,7 +148,10 @@ async def create_ticket_channel(
     bot_member = guild.me or guild.get_member(bot.user.id)
     if bot_member:
         overwrites[bot_member] = discord.PermissionOverwrite(
-            view_channel=True, manage_channels=True, manage_messages=True, manage_permissions=True
+            # Kein manage_permissions: Das dürfen nur Bots mit Administrator setzen,
+            # ohne Administrator würde sonst jedes Ticket mit "Forbidden" scheitern.
+            view_channel=True, send_messages=True, embed_links=True, read_message_history=True,
+            manage_channels=True, manage_messages=True
         )
 
     ticket_number = (await _count_all_tickets(guild, user.id)) + 1

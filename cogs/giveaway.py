@@ -91,8 +91,8 @@ class Giveaway(commands.Cog):
         gewinner="Anzahl der Gewinner",
         dauer="Dauer in Minuten (0 = manuell beenden)"
     )
-    async def giveaway_start(self, interaction: discord.Interaction, preis: str,
-                             gewinner: app_commands.Range[int, 1, 50],
+    async def giveaway_start(self, interaction: discord.Interaction, preis: app_commands.Range[str, 1, 200],
+                             gewinner: app_commands.Range[int, 1, 40],
                              dauer: app_commands.Range[int, 0] = 0):
         await interaction.response.defer(ephemeral=True)
 
@@ -113,7 +113,13 @@ class Giveaway(commands.Cog):
 
         embed = build_giveaway_embed(preis, gewinner, ends_at, 0)
         view = GiveawayView(giveaway_id)
-        msg = await interaction.channel.send(embed=embed, view=view)
+        try:
+            msg = await interaction.channel.send(embed=embed, view=view)
+        except discord.HTTPException as e:
+            end_giveaway(giveaway_id)  # sonst bleibt ein Giveaway ohne Nachricht aktiv
+            guild_log(interaction.guild_id).warning(f"[Giveaway] #{giveaway_id} konnte nicht gesendet werden: {e}")
+            await interaction.followup.send("❌ Ich kann in diesem Channel nichts posten. Bitte meine Rechte prüfen.", ephemeral=True)
+            return
         set_message_id(giveaway_id, msg.id)
 
         guild_log(interaction.guild_id).info(f"[Giveaway] #{giveaway_id} gestartet von {interaction.user} | {preis} | {gewinner} Gewinner")
@@ -165,6 +171,9 @@ class Giveaway(commands.Cog):
             await msg.edit(embed=embed, view=None)
         except discord.NotFound:
             pass
+        except discord.HTTPException as e:
+            # Gewinner trotzdem bekannt geben
+            guild_log(giveaway["guild_id"]).warning(f"[Giveaway] #{giveaway_id}: Nachricht nicht aktualisiert: {e}")
 
         # Gewinner pingen
         if winners:

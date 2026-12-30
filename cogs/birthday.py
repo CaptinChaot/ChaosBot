@@ -1,3 +1,4 @@
+import calendar
 import discord
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
@@ -40,9 +41,8 @@ class Birthday(commands.Cog):
             await interaction.followup.send("Ungültiges Datum. Bitte gib dein Geburtstag im Format TT.MM.JJJJ ein.")
             return
         
-        today: datetime = datetime.now()
-        if jahr > today.year:
-            await interaction.followup.send("Ungültiges Jahr. Bitte gib ein Jahr an, das in der Vergangenheit liegt.")
+        if jahr < 1900 or datetime(jahr, monat, tag).date() > datetime.now(BERLIN).date():
+            await interaction.followup.send("Ungültiges Jahr. Das Datum muss zwischen 1900 und heute liegen.")
             return
         save_birthday(interaction.guild_id, interaction.user.id, tag, monat, jahr)
         await interaction.followup.send(f"Dein Geburtstag wurde gespeichert: **{tag:02d}.{monat:02d}.{jahr}**",
@@ -94,7 +94,12 @@ class Birthday(commands.Cog):
             guild_log(guild.id).warning(f"[Birthday] Channel {channel_id} auf {guild.name} nicht gefunden.")
             return
 
-        for user_id in get_todays_birthdays(guild.id, now.day, now.month):
+        user_ids = get_todays_birthdays(guild.id, now.day, now.month)
+        # Wer am 29.02. geboren ist, wird in Nicht-Schaltjahren am 01.03. gefeiert
+        if (now.day, now.month) == (1, 3) and not calendar.isleap(now.year):
+            user_ids += get_todays_birthdays(guild.id, 29, 2)
+
+        for user_id in user_ids:
             member = guild.get_member(user_id)
             if not member:
                 continue

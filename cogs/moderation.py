@@ -21,6 +21,10 @@ from utils.member_log_db import get_member_history
 
 mod_cfg = config.moderation
 
+# Discord erlaubt höchstens 512 Zeichen im Audit-Log und 1024 pro Embed-Feld
+Reason = app_commands.Range[str, 1, 400]
+MAX_TIMEOUT_SECONDS = 28 * 24 * 60 * 60  # Discord-Limit: 28 Tage
+
 class Moderation(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
@@ -37,7 +41,7 @@ class Moderation(commands.Cog):
 
     @app_commands.command(name="timeout", description="Setze einen User in Timeout")
     @require_perm("timeout")
-    async def timeout(self, interaction: Interaction, user: discord.Member, duration: int, reason: str = "Kein Grund angegeben"):
+    async def timeout(self, interaction: Interaction, user: discord.Member, duration: app_commands.Range[int, 1, MAX_TIMEOUT_SECONDS], reason: Reason = "Kein Grund angegeben"):
         await interaction.response.defer(ephemeral=True)
 
         if not await self._check_moderation_feature(interaction):
@@ -47,7 +51,7 @@ class Moderation(commands.Cog):
         allowed, block_reason = hardlock_check(interaction, user)
         if not allowed:
             guild_log(interaction.guild_id).warning(hardlock_log_line(interaction, user, block_reason))
-            await interaction.followup.send(f"❌ {block_reason}", ephemeral=True)
+            await interaction.followup.send(block_reason, ephemeral=True)
             return
 
         #--- Action Helpers ---
@@ -86,7 +90,7 @@ class Moderation(commands.Cog):
         user="User, dessen Timeout entfernt werden soll",
         reason="Grund für das Entfernen des Timeouts")
     @require_perm("untimeout")
-    async def untimeout(self, interaction: Interaction, user: discord.Member, reason: str = "Timeout entfernt durch Moderator"):
+    async def untimeout(self, interaction: Interaction, user: discord.Member, reason: Reason = "Timeout entfernt durch Moderator"):
         await interaction.response.defer(ephemeral=True)
 
         if not await self._check_moderation_feature(interaction):
@@ -96,7 +100,7 @@ class Moderation(commands.Cog):
         allowed, block_reason = hardlock_check(interaction, user)
         if not allowed:
             guild_log(interaction.guild_id).warning(hardlock_log_line(interaction, user, block_reason))
-            await interaction.followup.send(f"❌ {block_reason}", ephemeral=True)
+            await interaction.followup.send(block_reason, ephemeral=True)
             return
 
         #--- Action Helpers ---
@@ -135,7 +139,7 @@ class Moderation(commands.Cog):
         self,
         interaction: discord.Interaction,
         user: discord.Member,
-        reason: str
+        reason: Reason
     ):
         await interaction.response.defer(ephemeral=True)
 
@@ -297,9 +301,7 @@ class Moderation(commands.Cog):
 
         channel_id = get_log_channel_id(interaction.guild_id, "moderation")
         if channel_id:
-            modlog_channel = self.bot.get_channel(channel_id)
-            if modlog_channel:
-                await modlog_channel.send(embed=embed)
+            await log_to_channel(self.bot, channel_id, embed.title, embed=embed)
 
         await interaction.followup.send(
             f"✅ Alle Verwarnungen von {user.mention} wurden gelöscht.",
@@ -360,9 +362,7 @@ class Moderation(commands.Cog):
 
         channel_id = get_log_channel_id(interaction.guild_id, "moderation")
         if channel_id:
-            modlog_channel = self.bot.get_channel(channel_id)
-            if modlog_channel:
-                await modlog_channel.send(embed=embed)
+            await log_to_channel(self.bot, channel_id, embed.title, embed=embed)
 
         await interaction.followup.send(
             f"✅ Die letzte Verwarnung von {user.mention} wurde gelöscht.",
@@ -379,7 +379,7 @@ class Moderation(commands.Cog):
         self,
         interaction: Interaction,
         user: discord.Member,
-        reason: str = "Kein Grund angegeben"
+        reason: Reason = "Kein Grund angegeben"
     ):
         await interaction.response.defer(ephemeral=True)
 
@@ -390,7 +390,7 @@ class Moderation(commands.Cog):
         allowed, block_reason = hardlock_check(interaction, user)
         if not allowed:
             guild_log(interaction.guild_id).warning(hardlock_log_line(interaction, user, block_reason))
-            await interaction.followup.send(f"❌ {block_reason}", ephemeral=True)
+            await interaction.followup.send(block_reason, ephemeral=True)
             return
 
         #--- Action Helpers ---
@@ -431,7 +431,7 @@ class Moderation(commands.Cog):
         self,
         interaction: Interaction,
         user: discord.Member,
-        reason: str = "Kein Grund angegeben",
+        reason: Reason = "Kein Grund angegeben",
         delete_days: int = 0
     ):
         await interaction.response.defer(ephemeral=True)
@@ -443,7 +443,7 @@ class Moderation(commands.Cog):
         allowed, block_reason = hardlock_check(interaction, user)
         if not allowed:
             guild_log(interaction.guild_id).warning(hardlock_log_line(interaction, user, block_reason))
-            await interaction.followup.send(f"❌ {block_reason}", ephemeral=True)
+            await interaction.followup.send(block_reason, ephemeral=True)
             return
 
         # Cleanup Messages
@@ -491,7 +491,7 @@ class Moderation(commands.Cog):
         self,
         interaction: Interaction,
         user_id: str,
-        reason: str = "Kein Grund angegeben"
+        reason: Reason = "Kein Grund angegeben"
     ):
         await interaction.response.defer(ephemeral=True)
 
@@ -549,6 +549,10 @@ class Moderation(commands.Cog):
         status = get_user_status(interaction.guild.id, user.id)
 
         # --- Mismatch Detection ---
+        # Von selbst abgelaufene Timeouts stehen noch in der DB, sind aber nicht mehr aktiv
+        if status["timeout_until"] and status["timeout_until"] <= utcnow():
+            clear_timeout(interaction.guild.id, user.id)
+            status = get_user_status(interaction.guild.id, user.id)
         db_timeout_active = status["timeout_until"] is not None
         discord_timeout_active = user.is_timed_out()
 
@@ -742,8 +746,8 @@ class Moderation(commands.Cog):
             return
 
         try:
-            deleted = await channel.purge(limit=amount + 1)  # +1 für den Command selbst
-            deleted_count = max(len(deleted) - 1, 0)
+            deleted = await channel.purge(limit=amount)  # Slash-Commands sind keine Nachricht, also kein +1
+            deleted_count = len(deleted)
 
             channel_id = get_log_channel_id(interaction.guild_id, "moderation")
             if channel_id:

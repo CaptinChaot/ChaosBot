@@ -100,29 +100,22 @@ async def safe_unban(
         return True, ""
     except discord.Forbidden:
         return False, "Discord hat das Unbannen blockiert (keine Rechte)."
+    except discord.NotFound:
+        return False, "Dieser User ist nicht gebannt."
     except Exception:
         return False, "Unerwarteter Fehler beim Unbannen des Users."
 
 def get_auto_action_preview(warn_count: int) -> str | None:
     mod_cfg = config.moderation
 
-    timeout_at = mod_cfg.get("warn_timeout_threshold")
-    ban_at = mod_cfg.get("warn_ban_threshold")
-
-    # Schon Bann-Level erreicht
-    if ban_at is not None and warn_count >= ban_at:
-        return None
-
-    # Nächste Aktion: Bann
-    if timeout_at is not None and warn_count >= timeout_at:
-        remaining = ban_at - warn_count if ban_at else None
-        if remaining is not None:
-            return f"Bann (bei {remaining} weiterer Verwarnung{'en' if remaining != 1 else ''})"
-        return "Bann"
-
-    # Nächste Aktion: Timeout
-    if timeout_at is not None:
-        remaining = timeout_at - warn_count
-        return f"Timeout (bei {remaining} weiterer Verwarnung{'en' if remaining != 1 else ''})"
-
+    # Gleiche Reihenfolge wie in handle_auto_actions
+    steps = [
+        ("Timeout", mod_cfg.get("warn_timeout_threshold", 2)),
+        ("Kick", mod_cfg.get("warn_kick_threshold", 3)),
+        ("Bann", mod_cfg.get("warn_ban_threshold", 5)),
+    ]
+    for name, threshold in steps:
+        remaining = threshold - warn_count
+        if remaining > 0:
+            return f"{name} (bei {remaining} weitere{'n Verwarnungen' if remaining != 1 else 'r Verwarnung'})"
     return None

@@ -25,7 +25,8 @@ class AutoHandler(commands.Cog):
     async def on_message(self, message: discord.Message):
         if message.author.bot:
             return
-        if not message.guild:
+        # Webhooks und Nachrichten von Leuten, die schon weg sind, haben keine Mitglieds-Daten
+        if not message.guild or not isinstance(message.author, discord.Member):
             return
         if not get_guild_config(message.guild.id).automod_enabled:
             return

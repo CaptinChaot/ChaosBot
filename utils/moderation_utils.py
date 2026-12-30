@@ -6,7 +6,8 @@ from utils.permissions import get_user_perm_level, PermLevel
 from utils.logger import log_to_channel, guild_log
 from utils.warnings_db import (
     get_last_auto_action,
-    mark_auto_action, auto_action_allowed
+    mark_auto_action, auto_action_allowed,
+    save_ban, save_timeout
 )
 from utils.config import config
 from utils.guild_config import get_log_channel_id
@@ -77,6 +78,7 @@ async def handle_auto_actions(*,
         try:
             await guild.ban(user, reason="[Auto] Bann durch Verwarnungen", delete_message_days=0)
             mark_auto_action(warning_id, "ban")
+            save_ban(guild.id, user.id, "[Auto] Bann durch Verwarnungen")
             guild_log(guild.id).info(f"AUTO BAN | {user}")
             if channel_id:
                 await log_to_channel(bot, channel_id, "🔨 AUTO BAN",
@@ -116,6 +118,7 @@ async def handle_auto_actions(*,
         try:
             await user.timeout(until, reason="[Auto] Timeout durch Verwarnungen")
             mark_auto_action(warning_id, "timeout")
+            save_timeout(guild.id, user.id, until, "[Auto] Timeout durch Verwarnungen")
             guild_log(guild.id).info(f"AUTO TIMEOUT | {user}")
             if channel_id:
                 await log_to_channel(bot, channel_id, "⏱️ AUTO TIMEOUT",

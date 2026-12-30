@@ -5,7 +5,7 @@ from discord import app_commands
 from utils.logger import logger, guild_log
 from utils.config import config
 from utils.tickets.views import TicketPanelView, TicketChannelView
-from utils.tickets.manager import create_ticket_channel, claim_ticket, close_ticket, delete_ticket, tickets_ready
+from utils.tickets.manager import create_ticket_channel, claim_ticket, close_ticket, delete_ticket, post_ticket_files, tickets_ready
 from utils.permissions import get_user_perm_level, PermLevel
 
 
@@ -115,6 +115,7 @@ class Tickets(commands.Cog):
                 "Support kann das Ticket jetzt **claimen** oder **schließen**:",
                 view=TicketChannelView()
             )
+            await post_ticket_files(channel, data.get("files", []))
 
             await interaction.followup.send(f"✅ Ticket erstellt: {channel.mention}", ephemeral=True)
 

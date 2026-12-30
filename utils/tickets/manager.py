@@ -185,6 +185,20 @@ async def create_ticket_channel(
     return channel
 
 
+async def post_ticket_files(channel: discord.TextChannel, files: list[discord.Attachment]):
+    """Dateien aus dem Formular ins Ticket posten. Fehler dürfen das Ticket nicht verhindern."""
+    failed = []
+    for file in files:
+        try:
+            await channel.send(file=await file.to_file())
+        except Exception as e:
+            guild_log(channel.guild.id).warning(f"[Tickets] {channel.name}: Datei {file.filename} nicht übernommen: {e}")
+            failed.append(file.filename)
+    if failed:
+        names = ", ".join(discord.utils.escape_markdown(name) for name in failed)[:1500]
+        await channel.send(f"⚠️ Diese Dateien konnte ich nicht übernehmen: {names}\nBitte schick sie direkt hier in den Chat.")
+
+
 # ==================================================
 # Ticket claimen
 # ==================================================

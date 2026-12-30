@@ -149,11 +149,15 @@ class ChaosBot(commands.Bot):
             command_prefix="!",
             intents=intents,
             help_command=None,
+            # Commands nur auf Servern, nicht in DMs (dort gibt es keine Rollen/Channels)
+            allowed_contexts=app_commands.AppCommandContext(guild=True),
+            allowed_installs=app_commands.AppInstallationType(guild=True),
         )
 
     async def setup_hook(self):
         # Alle Cogs mit ihrer Ladebedingung
         cogs = {
+            "setup":            True,  # ← immer laden, sonst lassen sich neue Server nicht einrichten
             "admin":            config.features.get("admin", False),
             "fun":              config.features.get("fun", False),
             "roles":            config.features.get("roles", False),
@@ -191,10 +195,21 @@ class ChaosBot(commands.Bot):
         if failed_cogs:
             logger.warning(f"⚠️ Cogs mit Fehlern: {', '.join(failed_cogs)}")
             
-        guild = discord.Object(id=config.guild_id)
-        self.tree.copy_global_to(guild=guild)
-        await self.tree.sync(guild=guild)
-        logger.info(f"Slash-Commands auf Guild {config.guild_id} gesynct")
+        # Commands global registrieren → sie gelten auf allen Servern
+        synced = await self.tree.sync()
+        logger.info(f"{len(synced)} Slash-Commands global gesynct")
+
+        # Alte server-eigene Commands vom Hauptserver entfernen, sonst stehen dort alle doppelt
+        main_guild = discord.Object(id=config.guild_id)
+        self.tree.clear_commands(guild=main_guild)
+        await self.tree.sync(guild=main_guild)
+
+    async def on_guild_join(self, guild: discord.Guild):
+        logger.info(f"➕ Neuer Server: {guild.name} ({guild.id}) | {guild.member_count} Mitglieder")
+
+    async def on_guild_remove(self, guild: discord.Guild):
+        # Daten bleiben gespeichert, falls der Bot nur versehentlich gekickt wurde
+        logger.info(f"➖ Server verlassen: {guild.name} ({guild.id})")
 
 bot = ChaosBot()
 

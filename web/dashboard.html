@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
   <link rel="stylesheet" href="/web/assets/tailwind.css">
+  <script src="/web/assets/guilds.js"></script>
   
   <style>
     /* Holographic HUD Layering (keine Frameworks) */
@@ -110,7 +111,7 @@
     <div class="mt-auto text-xs text-gray-500">
       <div class="flex items-center justify-between">
         <span>API:</span>
-        <span id="apiState" class="text-gray-400">offline (fallback)</span>
+        <span id="apiState" class="text-gray-400">offline</span>
       </div>
       <div class="mt-2 flex items-center gap-2">
         <span class="w-2 h-2 rounded-full bg-chaosRed hud-pulse"></span>
@@ -364,29 +365,12 @@ document.getElementById("btnLogout").addEventListener("click", async () => {
   window.location.href = "/login";
 });
 
-/* ===========================
-   Fallback Fake data
-   =========================== */
-const fallback = {
-  server: { name: "CaptinChaot", users: 142 },
-  stats: { warns: 128, activeUsers: 42, bot: { status: "ONLINE", latency: 28 } },
-  users: [
-    { id: "1001", name:"User#1337", role:"ADMIN", status:"online", badges:["🛡️ Trusted","✅ Verified"] },
-    { id: "1002", name:"PlayerX", role:"MOD", status:"online", badges:["🛡️ Trusted"] },
-    { id: "1003", name:"TrollGuy", role:"MEMBER", status:"offline", badges:["⚠️ Watchlist"] },
-    { id: "9999", name:"ChaosBot", role:"BOT", status:"online", badges:["🤖 System"] }
-  ],
-  logs: [
-    "WARN | User#1337 | Spam",
-    "TIMEOUT | PlayerX | Toxicity",
-    "BAN | TrollGuy | Raid",
-    "INFO | ChaosBot | Auto moderation triggered"
-  ]
-};
+/* Leere Anzeige, wenn die API nicht antwortet (keine erfundenen Daten) */
+const fallback = { server: {}, stats: { bot: { status: "OFFLINE" } }, users: [], logs: [] };
 
 function setApiState(online) {
   const el = document.getElementById("apiState");
-  el.textContent = online ? "online" : "offline (fallback)";
+  el.textContent = online ? "online" : "offline";
   el.className = online ? "text-green-400" : "text-gray-400";
 }
 
@@ -494,16 +478,15 @@ let logPool = [...fallback.logs];
 function pushLogLine(line) {
   const el = document.createElement("div");
   el.className = "log-item bg-[#0b0b0b] border border-gray-800 rounded-xl px-4 py-2 text-gray-300 hover:shadow-glowSoft hover:border-chaosRed/30 transition";
-  el.textContent = `[${new Date().toLocaleTimeString()}] ${line}`;
+  el.textContent = line;
   logBox.prepend(el);
   if (logBox.children.length > 14) logBox.removeChild(logBox.lastChild);
 }
 
-function startLogStream() {
-  setInterval(() => {
-    const pick = logPool[Math.floor(Math.random()*logPool.length)];
-    pushLogLine(pick);
-  }, 1200);
+function showLogs() {
+  logBox.innerHTML = "";
+  // API liefert die neueste Zeile zuerst, pushLogLine setzt jede Zeile nach oben
+  [...logPool].slice(0, 14).reverse().forEach(pushLogLine);
 }
 
 async function ensureAuth() {
@@ -526,22 +509,25 @@ async function loadDashboard() {
     // GET /api/dashboard -> { server, stats }
     // GET /api/users     -> { users: [...] }
     // GET /api/logs      -> { logs: [...] }
-    const [dash, users, logs] = await Promise.all([
+    // Users, Stats und Logs sieht nur das Team. Ohne Rechte bleiben sie einfach leer.
+    const [dash, users, logs, stats] = await Promise.all([
       apiGet("/api/dashboard"),
-      apiGet("/api/users"),
-      apiGet("/api/logs")
+      apiGet("/api/users").catch(() => ({})),
+      apiGet("/api/logs").catch(() => ({})),
+      apiGet("/api/stats").catch(() => ({}))
     ]);
 
     setApiState(true);
     const merged = {
       server: dash.server,
-      stats: dash.stats,
+      stats: { ...dash.stats, warns: stats.warns, activeUsers: stats.activeUsers },
       users: users.users || [],
       logs: logs.logs || []
     };
 
-    logPool = merged.logs.length ? merged.logs : logPool;
+    logPool = merged.logs;
     renderAll(merged);
+    showLogs();
   } catch (e) {
     setApiState(false);
     logPool = fallback.logs;
@@ -581,18 +567,13 @@ document.querySelectorAll("[data-action]").forEach(btn => {
       // POST /api/mod/action
       // Erwartete Python Response: { ok: true, message: "...", log: "..." }
       const res = await apiPost("/api/mod/action", payload);
-      state.className = "text-green-400";
+      state.className = res.ok ? "text-green-400" : "text-chaosRed";
       state.textContent = res.message || "ok";
-
-      // Wenn API einen Log liefert → direkt in Stream pushen
-      if (res.log) pushLogLine(res.log);
-      else pushLogLine(`${action} | ${target_id} | ${reason}`);
+      if (res.ok) pushLogLine(`${action} | ${target_id} | ${reason}`);
 
     } catch (e) {
-      // fallback: nur UI loggen
-      state.className = "text-gray-400";
-      state.textContent = "offline → simulated";
-      pushLogLine(`${action} | ${target_id} | ${reason} (simulated)`);
+      state.className = "text-chaosRed";
+      state.textContent = e.status === 403 ? "Dafür hast du hier keine Rechte" : "Fehler – nichts ausgeführt";
     }
   });
 });
@@ -607,7 +588,6 @@ document.getElementById("btnSync").addEventListener("click", loadDashboard);
   if (!ok) return;
 
   loadDashboard();
-  startLogStream();
 })();
 
 </script>

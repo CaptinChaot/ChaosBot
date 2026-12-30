@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   
   <link rel="stylesheet" href="/web/assets/tailwind.css">
+  <script src="/web/assets/guilds.js"></script>
 
   <style>
     .hud-bg {
@@ -463,8 +464,8 @@ document.querySelectorAll("[data-action]").forEach(btn => {
         credentials: "include"
       });
       const data = await res.json();
-      state.className = "text-green-400";
-      state.textContent = data.message || "ok";
+      state.className = data.ok ? "text-green-400" : "text-chaosRed";
+      state.textContent = data.message || data.detail || "Fehler";
     } catch (e) {
       state.className = "text-gray-400";
       state.textContent = "Fehler";

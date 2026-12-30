@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   
   <link rel="stylesheet" href="/web/assets/tailwind.css">
+  <script src="/web/assets/guilds.js"></script>
 
   <style>
     .hud-bg {
@@ -302,8 +303,8 @@ async function loadUserInfo() {
       av.classList.remove("hidden");
     }
 
-    // Dev Bot Button nur für dev/owner
-    if (user.role === "dev" || user.role === "owner") {
+    // Dev-Panel nur für Bot-Devs (Rolle auf dem Hauptserver)
+    if (user.bot_dev) {
       document.getElementById("devBotBtn").classList.remove("hidden");
     }
 
@@ -418,9 +419,9 @@ document.querySelectorAll("[data-action]").forEach(btn => {
         credentials: "include"
       });
       const data = await res.json();
-      state.className = "text-green-400";
-      state.textContent = data.message || "ok";
-      pushLogLine(`${action} | ${target_id} | ${reason}`);
+      state.className = data.ok ? "text-green-400" : "text-chaosRed";
+      state.textContent = data.message || data.detail || "Fehler";
+      if (data.ok) pushLogLine(`${action} | ${target_id} | ${reason}`);
     } catch (e) {
       state.className = "text-gray-400";
       state.textContent = "Fehler";

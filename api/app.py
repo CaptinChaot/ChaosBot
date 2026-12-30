@@ -1,6 +1,7 @@
 import os
 import asyncio
 import secrets
+from dataclasses import dataclass
 from urllib.parse import urlencode
 import httpx
 import discord
@@ -11,23 +12,23 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from utils.auth import role_at_least
 from utils.config import config
-from utils.guild_config import get_guild_config, get_log_channel_id
-from utils.logger import logger, log_to_channel, LOG_FILE
+from utils.guild_config import get_log_channel_id
+from utils.logger import logger, log_to_channel, guild_log, parse_log_line, LOG_FILE
 from utils.permissions import get_user_perm_level, has_permission, PermLevel
 
 # KEIN load_dotenv() mehr hier: main.py lädt schon die richtige Datei (.env ODER .env.dev).
 # Vorher hat diese Datei zusätzlich immer die Prod-.env geladen – auch im Dev-Container.
 
-# Reihenfolge = Priorität: die höchste Rolle zuerst.
-# (config-Key, Dashboard-Rolle) – die IDs kommen aus config.yaml, damit Dev-Overrides greifen.
-ROLE_ORDER = [
-    ("owner", "owner"),
-    ("co_owner", "co_owner"),
-    ("dev", "dev"),
-    ("admin", "admin"),
-    ("moderator", "mod"),
-    ("supporter", "support"),
-]
+# Bot-Level (gleiche Regeln wie bei den Slash-Commands) → Dashboard-Rolle
+LEVEL_TO_ROLE = {
+    PermLevel.MEMBER: "user",
+    PermLevel.SUPPORT: "support",
+    PermLevel.MOD: "mod",
+    PermLevel.ADMIN: "admin",
+    PermLevel.DEV: "dev",
+    PermLevel.CO_OWNER: "co_owner",
+    PermLevel.OWNER: "owner",
+}
 
 ROLE_REDIRECT = {
     "owner":    "/admin",
@@ -50,15 +51,22 @@ ACTION_PERMISSION = {
 MAX_TIMEOUT_MINUTES = 28 * 24 * 60  # Discord erlaubt max. 28 Tage
 
 
-def role_from_ids(role_ids: set[int]) -> str:
-    """Sucht die höchste Dashboard-Rolle anhand der Discord-Rollen-IDs."""
-    # Dashboard läuft vorerst nur für den Hauptserver (Server-Auswahl = Schritt 7)
-    guild_cfg = get_guild_config(config.guild_id)
-    for config_key, dashboard_role in ROLE_ORDER:
-        role_id = guild_cfg.get_id("roles", config_key)
-        if role_id and role_id in role_ids:
-            return dashboard_role
-    return "user"
+@dataclass
+class Access:
+    """Wer ruft gerade welchen Server auf – und was darf er dort?"""
+    user: dict
+    guild: discord.Guild
+    role: str       # Rolle auf DIESEM Server
+    bot_dev: bool   # Dev/Co-Owner/Owner auf dem Hauptserver → darf jeden Server ansehen
+
+    @property
+    def can_view(self) -> bool:
+        return self.bot_dev or role_at_least(self.role, "support")
+
+    @property
+    def can_moderate(self) -> bool:
+        # Nur die Rolle auf dem Server selbst zählt. Bot-Devs dürfen fremde Server ansehen, nicht moderieren.
+        return role_at_least(self.role, "mod")
 
 
 def check_hierarchy(guild: discord.Guild, moderator: discord.Member, target: discord.Member) -> str | None:
@@ -105,40 +113,77 @@ def create_api(bot):
     # Helfer
     # ──────────────────────────────────────────────
 
-    def get_guild() -> discord.Guild | None:
-        # Fester Server aus der Config statt "irgendein erster Server"
-        return bot.get_guild(config.guild_id)
-
     async def on_bot(coro, timeout: float = 15):
         """Führt eine Discord-Aktion im Event-Loop des BOTS aus und wartet darauf,
         OHNE das Dashboard zu blockieren."""
         future = asyncio.run_coroutine_threadsafe(coro, bot.loop)
         return await asyncio.wait_for(asyncio.wrap_future(future), timeout)
 
+    def role_in(guild: discord.Guild | None, user_id: int) -> str | None:
+        """Aktuelle Rolle auf dem Server. None = kein Mitglied."""
+        member = guild.get_member(user_id) if guild else None
+        return LEVEL_TO_ROLE[get_user_perm_level(member)] if member else None
+
+    def is_bot_dev(user_id: int) -> bool:
+        # Zählt NUR auf dem Hauptserver – sonst wäre jeder fremde Server-Inhaber automatisch Bot-Dev
+        role = role_in(bot.get_guild(config.guild_id), user_id)
+        return role is not None and role_at_least(role, "dev")
+
+    def accessible_guilds(user_id: int) -> list[tuple[discord.Guild, str]]:
+        """Alle Server, die dieser User im Dashboard öffnen darf. Hauptserver steht vorne."""
+        bot_dev = is_bot_dev(user_id)
+        result = []
+        for guild in sorted(bot.guilds, key=lambda g: (g.id != config.guild_id, g.name.lower())):
+            role = role_in(guild, user_id)
+            is_staff = role is not None and role_at_least(role, "support")
+            main_member = role is not None and guild.id == config.guild_id
+            if bot_dev or is_staff or main_member:
+                result.append((guild, role or "user"))
+        return result
+
     def current_user(request: Request) -> dict:
-        """Eingeloggt? Noch auf dem Server? Und welche Rolle hat er JETZT gerade?"""
         user = request.session.get("user")
         if not user:
             raise HTTPException(status_code=401, detail="Not authenticated")
-
-        guild = get_guild()
-        member = guild.get_member(int(user["id"])) if guild else None
-        if member is None:
-            request.session.clear()
-            raise HTTPException(status_code=401, detail="Nicht (mehr) auf dem Server")
-
-        # Rolle bei JEDER Anfrage live prüfen → wer degradiert wird, verliert sofort den Zugriff
-        user["role"] = role_from_ids({r.id for r in member.roles})
-        request.session["user"] = user
         return user
 
+    def current_access(request: Request, guild: str | None = None) -> Access:
+        """Prüft bei JEDER Anfrage live: Darf der User diesen Server öffnen, und mit welcher Rolle?
+        Wer degradiert wird, verliert sofort den Zugriff. Der Server kommt aus ?guild=<ID>."""
+        user = current_user(request)
+        user_id = int(user["id"])
+        guilds = accessible_guilds(user_id)
+        if not guilds:
+            request.session.clear()
+            raise HTTPException(status_code=401, detail="Kein Zugriff (mehr)")
+
+        if guild is None:
+            chosen = guilds[0]
+        else:
+            chosen = next((entry for entry in guilds if str(entry[0].id) == guild), None)
+        if chosen is None:
+            # Gleiche Antwort für "gibt es nicht" und "darfst du nicht"
+            raise HTTPException(status_code=403, detail="Kein Zugriff auf diesen Server")
+        return Access(user=user, guild=chosen[0], role=chosen[1], bot_dev=is_bot_dev(user_id))
+
     def need(minimum_role: str):
-        def checker(request: Request) -> dict:
-            user = current_user(request)
-            if not role_at_least(user["role"], minimum_role):
+        """Seiten zum Ansehen: Rolle auf dem Server – oder Bot-Dev (Fehlersuche)."""
+        def checker(access: Access = Depends(current_access)) -> Access:
+            if not access.bot_dev and not role_at_least(access.role, minimum_role):
                 raise HTTPException(status_code=403, detail="Insufficient permissions")
-            return user
+            return access
         return checker
+
+    def need_moderator(guild: str, access: Access = Depends(current_access)) -> Access:
+        """Aktionen: Server MUSS angegeben sein, und Bot-Dev allein reicht nicht."""
+        if not access.can_moderate:
+            raise HTTPException(status_code=403, detail="Auf diesem Server darfst du nur ansehen, nicht moderieren")
+        return access
+
+    def need_bot_dev(user: dict = Depends(current_user)) -> dict:
+        if not is_bot_dev(int(user["id"])):
+            raise HTTPException(status_code=403, detail="Insufficient permissions")
+        return user
 
     # ──────────────────────────────────────────────
     # Öffentlich
@@ -161,7 +206,7 @@ def create_api(bot):
             "client_id": client_id,
             "redirect_uri": redirect_uri,
             "response_type": "code",
-            "scope": "identify guilds.members.read",
+            "scope": "identify",
             "state": state,
         })
         return RedirectResponse(url=f"https://discord.com/oauth2/authorize?{params}")
@@ -190,6 +235,9 @@ def create_api(bot):
 
     @app.get("/dev")
     async def dev_page(request: Request):
+        user = request.session.get("user")
+        if user and not is_bot_dev(int(user["id"])):
+            return RedirectResponse(url="/dashboard")
         return panel(request, "panel_dev")
 
     @app.get("/auth/callback")
@@ -216,31 +264,25 @@ def create_api(bot):
 
             auth_header = {"Authorization": f"Bearer {access_token}"}
             user_res = await client.get("https://discord.com/api/users/@me", headers=auth_header)
-            member_res = await client.get(
-                f"https://discord.com/api/users/@me/guilds/{config.guild_id}/member",
-                headers=auth_header,
-            )
 
         if user_res.status_code != 200:
             raise HTTPException(status_code=400, detail="Login fehlgeschlagen")
 
-        # Nicht auf dem Server → kein Zugang (vorher gab's hier einfach Rolle "user")
-        if member_res.status_code != 200:
-            logger.warning(f"Dashboard-Login abgelehnt (nicht auf dem Server): {user_res.json().get('id')}")
-            raise HTTPException(status_code=403, detail="Du bist nicht auf dem ChaosBot-Server")
-
         user_data = user_res.json()
-        role_ids = {int(r) for r in member_res.json().get("roles", [])}
-        role = role_from_ids(role_ids)
+        user_id = int(user_data["id"])
+        guilds = accessible_guilds(user_id)
+        if not guilds:
+            logger.warning(f"Dashboard-Login abgelehnt (kein passender Server): {user_id}")
+            raise HTTPException(status_code=403, detail="Du hast auf keinem Server mit ChaosBot Zugriff aufs Dashboard")
 
+        # Rollen stehen NICHT in der Session – die werden bei jeder Anfrage live geprüft
         request.session.clear()  # alte Session-Reste weg
         request.session["user"] = {
             "id": user_data["id"],
             "name": user_data["username"],
             "avatar": user_data.get("avatar"),
-            "role": role,
         }
-        return RedirectResponse(url=ROLE_REDIRECT.get(role, "/dashboard"))
+        return RedirectResponse(url=ROLE_REDIRECT.get(guilds[0][1], "/dashboard"))
 
     @app.post("/logout")
     async def logout(request: Request):
@@ -251,18 +293,35 @@ def create_api(bot):
     # Eingeloggt (alle Servermitglieder)
     # ──────────────────────────────────────────────
 
-    @app.get("/api/me")
-    async def me(user: dict = Depends(current_user)):
-        return user
+    @app.get("/api/guilds")
+    async def guild_list(user: dict = Depends(current_user)):
+        """Server-Auswahl im Dashboard."""
+        user_id = int(user["id"])
+        bot_dev = is_bot_dev(user_id)
+        result = []
+        for guild, role in accessible_guilds(user_id):
+            access = Access(user=user, guild=guild, role=role, bot_dev=bot_dev)
+            panel_url = ROLE_REDIRECT.get(role, "/dashboard")
+            if role == "user" and bot_dev:
+                panel_url = "/admin"  # Ansicht ohne eigene Rolle
+            result.append({
+                "id": str(guild.id),
+                "name": guild.name,
+                "role": role,
+                "panel": panel_url,
+                "can_moderate": access.can_moderate,
+            })
+        return {"guilds": result, "bot_dev": bot_dev}
 
-    @app.get("/api/dashboard", dependencies=[Depends(current_user)])
-    async def dashboard():
-        guild = get_guild()
+    @app.get("/api/me")
+    async def me(access: Access = Depends(current_access)):
+        return {**access.user, "role": access.role, "bot_dev": access.bot_dev}
+
+    @app.get("/api/dashboard")
+    async def dashboard(access: Access = Depends(current_access)):
+        guild = access.guild
         return {
-            "server": {
-                "name": guild.name if guild else "—",
-                "users": guild.member_count if guild else 0,
-            },
+            "server": {"name": guild.name, "users": guild.member_count},
             "stats": {
                 "bot": {
                     "status": "ONLINE" if bot.is_ready() else "OFFLINE",
@@ -275,15 +334,12 @@ def create_api(bot):
     # Staff
     # ──────────────────────────────────────────────
 
-    @app.get("/api/stats", dependencies=[Depends(need("mod"))])
-    async def stats():
+    @app.get("/api/stats")
+    async def stats(access: Access = Depends(need("mod"))):
         try:
             from utils.warnings_db import count_warnings
 
-            guild = get_guild()
-            if not guild:
-                return {"warns": 0, "activeUsers": 0}
-
+            guild = access.guild
             total_warns = 0
             for member in guild.members:
                 if not member.bot:
@@ -299,11 +355,9 @@ def create_api(bot):
             logger.error(f"/api/stats Fehler: {e}")
             return {"warns": 0, "activeUsers": 0, "error": "Interner Fehler"}
 
-    @app.get("/api/users", dependencies=[Depends(need("mod"))])
-    async def users():
-        guild = get_guild()
-        if not guild:
-            return {"users": [], "error": "Keine Guild gefunden"}
+    @app.get("/api/users")
+    async def users(access: Access = Depends(need("mod"))):
+        guild = access.guild
 
         result = []
         for member in guild.members:
@@ -318,23 +372,39 @@ def create_api(bot):
             })
         return {"users": result}
 
-    def read_last_log_lines(count: int) -> list[str]:
+    def read_last_log_lines(count: int, guild_id: int | None = None) -> list[str]:
+        """Neueste Zeilen zuerst. Mit guild_id: nur Zeilen, die eindeutig zu diesem Server gehören.
+        Ohne guild_id (nur für Bot-Devs!): alles, mit Servername davor."""
         try:
             with open(LOG_FILE, "r", encoding="utf-8") as f:
                 lines = f.readlines()
-            recent = list(reversed(lines[-count:]))
-            return [line.strip() for line in recent if line.strip()]
-        except Exception:
+        except OSError:
             logger.exception("Log-Datei konnte nicht gelesen werden")
             return ["Fehler beim Lesen der Log-Datei"]
 
-    # Logs nur noch für Staff (Support+), vorher konnte JEDER eingeloggte User sie lesen
-    @app.get("/api/logs", dependencies=[Depends(need("support"))])
-    async def logs():
-        return {"logs": read_last_log_lines(50)}
+        result = []
+        for raw in reversed(lines):
+            line_guild, text = parse_log_line(raw.strip())
+            if not text:
+                continue
+            if guild_id is not None:
+                if line_guild != guild_id:
+                    continue
+            elif line_guild is not None:
+                guild = bot.get_guild(line_guild)
+                text = f"[{guild.name if guild else line_guild}] {text}"
+            result.append(text)
+            if len(result) >= count:
+                break
+        return result
+
+    # Nur Logs des gewählten Servers (Support+)
+    @app.get("/api/logs")
+    async def logs(access: Access = Depends(need("support"))):
+        return {"logs": read_last_log_lines(50, access.guild.id)}
 
     @app.post("/api/mod/action")
-    async def mod_action(data: dict, user: dict = Depends(need("mod"))):
+    async def mod_action(data: dict, access: Access = Depends(need_moderator)):
         from datetime import timedelta
         from discord.utils import utcnow
         from utils.warnings_db import add_warning, count_warnings, save_ban, save_timeout
@@ -352,11 +422,8 @@ def create_api(bot):
         except (TypeError, ValueError):
             return {"ok": False, "message": "Ungültige Eingabe"}
 
-        guild = get_guild()
-        if not guild:
-            return {"ok": False, "message": "Guild nicht gefunden"}
-
-        moderator = guild.get_member(int(user["id"]))
+        guild = access.guild
+        moderator = guild.get_member(int(access.user["id"]))
         target = guild.get_member(target_id)
         if not moderator:
             return {"ok": False, "message": "Du bist nicht (mehr) auf dem Server"}
@@ -365,13 +432,13 @@ def create_api(bot):
 
         # 1) Darf DIESER Mod DIESE Aktion? (gleiche Regeln wie /kick, /ban usw.)
         if not has_permission(moderator, ACTION_PERMISSION[action]):
-            logger.warning(f"DASHBOARD BLOCK | {moderator} wollte {action} ohne Berechtigung")
+            guild_log(guild.id).warning(f"DASHBOARD BLOCK | {moderator} wollte {action} ohne Berechtigung")
             return {"ok": False, "message": "❌ Dafür hast du keine Berechtigung."}
 
         # 2) Darf er DIESEN User moderieren? (Rollen-Hierarchie, Schutz für Dev/Owner)
         block_reason = check_hierarchy(guild, moderator, target)
         if block_reason:
-            logger.warning(f"DASHBOARD BLOCK | {moderator} -> {target} | {action} | {block_reason}")
+            guild_log(guild.id).warning(f"DASHBOARD BLOCK | {moderator} -> {target} | {action} | {block_reason}")
             return {"ok": False, "message": f"❌ {block_reason}"}
 
         log_channel_id = get_log_channel_id(guild.id, "moderation")
@@ -380,7 +447,7 @@ def create_api(bot):
             try:
                 await on_bot(log_to_channel(bot, log_channel_id, title, description, color))
             except Exception as e:
-                logger.warning(f"Log Fehler: {e}")
+                guild_log(guild.id).warning(f"Log Fehler: {e}")
 
         try:
             if action == "WARN":
@@ -400,7 +467,7 @@ def create_api(bot):
                     bot=bot, guild=guild, moderator=moderator, user=target,
                     total_warnings=total, warning_id=warning_id,
                 ))
-                logger.info(f"WARN (Dashboard) | {moderator} -> {target} | {reason} | Total: {total}")
+                guild_log(guild.id).info(f"WARN (Dashboard) | {moderator} -> {target} | {reason} | Total: {total}")
                 return {"ok": True, "message": f"✅ {target.name} verwarnt ({total} Verwarnungen gesamt)"}
 
             if action == "TIMEOUT":
@@ -415,7 +482,7 @@ def create_api(bot):
                     f"**Dauer:** {timeout_minutes}min\n**Grund:** {reason}",
                     discord.Color.gold(),
                 )
-                logger.info(f"TIMEOUT (Dashboard) | {moderator} -> {target} | {timeout_minutes}min | {reason}")
+                guild_log(guild.id).info(f"TIMEOUT (Dashboard) | {moderator} -> {target} | {timeout_minutes}min | {reason}")
                 return {"ok": True, "message": f"✅ {target.name} für {timeout_minutes} Minuten in Timeout"}
 
             if action == "KICK":
@@ -425,7 +492,7 @@ def create_api(bot):
                     f"**Moderator:** {moderator}\n**User:** {target.name} (ID: {target.id})\n**Grund:** {reason}",
                     discord.Color.orange(),
                 )
-                logger.info(f"KICK (Dashboard) | {moderator} -> {target} | {reason}")
+                guild_log(guild.id).info(f"KICK (Dashboard) | {moderator} -> {target} | {reason}")
                 return {"ok": True, "message": f"✅ {target.name} gekickt"}
 
             if action == "BAN":
@@ -436,7 +503,7 @@ def create_api(bot):
                     f"**Moderator:** {moderator}\n**User:** {target.name} (ID: {target.id})\n**Grund:** {reason}",
                     discord.Color.dark_red(),
                 )
-                logger.info(f"BAN (Dashboard) | {moderator} -> {target} | {reason}")
+                guild_log(guild.id).info(f"BAN (Dashboard) | {moderator} -> {target} | {reason}")
                 return {"ok": True, "message": f"✅ {target.name} gebannt"}
 
         except discord.Forbidden:
@@ -444,18 +511,18 @@ def create_api(bot):
         except asyncio.TimeoutError:
             return {"ok": False, "message": "❌ Discord hat nicht rechtzeitig geantwortet."}
         except Exception as e:
-            logger.error(f"Mod Action Fehler ({action}): {e}")
+            guild_log(guild.id).error(f"Mod Action Fehler ({action}): {e}")
             return {"ok": False, "message": "❌ Interner Fehler – siehe Logs."}
 
     # ──────────────────────────────────────────────
     # Dev
     # ──────────────────────────────────────────────
 
-    @app.get("/api/dev/logs", dependencies=[Depends(need("dev"))])
+    @app.get("/api/dev/logs", dependencies=[Depends(need_bot_dev)])
     async def dev_logs():
         return {"logs": read_last_log_lines(100)}
 
-    @app.post("/api/dev/bot", dependencies=[Depends(need("dev"))])
+    @app.post("/api/dev/bot", dependencies=[Depends(need_bot_dev)])
     async def dev_bot_control(data: dict):
         # Hinweis: Im Container gibt es kein Docker → das hier kann (absichtlich) nicht funktionieren.
         # NICHT mit einem docker.sock-Mount "reparieren" – das wäre Root-Zugriff auf den Server per Webseite.

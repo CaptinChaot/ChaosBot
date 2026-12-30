@@ -13,6 +13,13 @@ class GuildConfig:
     def _section(self, name: str) -> dict:
         return self._data.get(name, {})
 
+    def get_id(self, section: str, key: str) -> int:
+        """Channel-/Rollen-ID als Zahl. 0 = nicht eingerichtet."""
+        try:
+            return int(self._section(section).get(key) or 0)
+        except (TypeError, ValueError):
+            return 0
+
     @property
     def roles(self) -> dict:
         return self._section("roles")
@@ -72,6 +79,10 @@ def _load(guild_id: int) -> GuildConfig:
     for section, key, value in db.get_settings(guild_id):
         data.setdefault(section, {})[key] = value
     return GuildConfig(guild_id, data)
+
+def get_log_channel_id(guild_id: int, key: str) -> int:
+    """Log-Channel ("moderation" oder "bot") des jeweiligen Servers. 0 = keiner."""
+    return get_guild_config(guild_id).get_id("log_channels", key)
 
 def update_setting(guild_id: int, section: str, key: str, value):
     db.set_setting(guild_id, section, key, value)

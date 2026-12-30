@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 from discord.ext import commands, tasks
 from discord import app_commands
 from utils.config import config
+from utils.guild_config import get_guild_config
 from utils.logger import logger
 from utils.birthday_db import (save_birthday, get_birthday, get_todays_birthdays, delete_birthday)
 
@@ -22,7 +23,6 @@ def safe_birthday_date(year: int, month: int, day: int) -> datetime:
 class Birthday(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-        self.channel_id = config.birthday.get("channel_id", 0)
         self.check_birthdays.start()
 
     def cog_unload(self):
@@ -77,21 +77,29 @@ class Birthday(commands.Cog):
     @tasks.loop(time=time(hour=0, minute=0, tzinfo=BERLIN))
     async def check_birthdays(self):
         now = datetime.now(BERLIN)
-        if not self.channel_id:
+        for guild in self.bot.guilds:
+            try:
+                await self.announce_for_guild(guild, now)
+            except Exception as e:
+                # Fehler auf einem Server darf die anderen nicht blockieren
+                logger.error(f"[Birthday] Fehler auf {guild.name}: {e}")
+
+    async def announce_for_guild(self, guild: discord.Guild, now: datetime):
+        channel_id = get_guild_config(guild.id).get_id("birthday", "channel_id")
+        if not channel_id:
             return
-    
-        channel = self.bot.get_channel(self.channel_id)
+
+        channel = guild.get_channel(channel_id)
         if not channel:
-            logger.warning(f"Birthday channel {self.channel_id} not found.")
+            logger.warning(f"[Birthday] Channel {channel_id} auf {guild.name} nicht gefunden.")
             return
-    
-        user_ids = get_todays_birthdays(channel.guild.id, now.day, now.month)
-        for user_id in user_ids:
-            member = channel.guild.get_member(user_id)
+
+        for user_id in get_todays_birthdays(guild.id, now.day, now.month):
+            member = guild.get_member(user_id)
             if not member:
                 continue
 
-            bd = get_birthday(channel.guild.id, user_id)
+            bd = get_birthday(guild.id, user_id)
             age = now.year - bd['year']
 
             embed = discord.Embed(

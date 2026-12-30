@@ -354,13 +354,10 @@ def create_api(bot):
     @app.get("/api/stats")
     async def stats(access: Access = Depends(need("mod"))):
         try:
-            from utils.warnings_db import count_warnings
+            from utils.warnings_db import count_guild_warnings
 
             guild = access.guild
-            total_warns = 0
-            for member in guild.members:
-                if not member.bot:
-                    total_warns += count_warnings(guild_id=guild.id, user_id=member.id)
+            total_warns = count_guild_warnings(guild.id)
 
             active_users = sum(
                 1 for member in guild.members

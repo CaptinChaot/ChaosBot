@@ -130,15 +130,17 @@ def create_api(bot):
         return role is not None and role_at_least(role, "dev")
 
     def accessible_guilds(user_id: int) -> list[tuple[discord.Guild, str]]:
-        """Alle Server, die dieser User im Dashboard öffnen darf. Hauptserver steht vorne."""
+        """Alle Server, die dieser User im Dashboard öffnen darf. Server mit Teamrolle zuerst, Hauptserver davor."""
         bot_dev = is_bot_dev(user_id)
         result = []
-        for guild in sorted(bot.guilds, key=lambda g: (g.id != config.guild_id, g.name.lower())):
+        for guild in bot.guilds:
             role = role_in(guild, user_id)
             is_staff = role is not None and role_at_least(role, "support")
             main_member = role is not None and guild.id == config.guild_id
             if bot_dev or is_staff or main_member:
                 result.append((guild, role or "user"))
+        # Der erste Eintrag ist der, der nach dem Login aufgeht
+        result.sort(key=lambda e: (not role_at_least(e[1], "support"), e[0].id != config.guild_id, e[0].name.lower()))
         return result
 
     def current_user(request: Request) -> dict:

@@ -6,7 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   
   <link rel="stylesheet" href="/web/assets/tailwind.css">
+  <link rel="stylesheet" href="/web/assets/layout.css">
   <script src="/web/assets/guilds.js"></script>
+  <script src="/web/assets/menu.js"></script>
 
   <style>
     .hud-bg {
@@ -389,7 +391,7 @@ const logBox = document.getElementById("logBox");
 function pushLogLine(line) {
   const el = document.createElement("div");
   el.className = "log-item bg-[#0b0b0b] border border-gray-800 rounded-xl px-4 py-2 text-gray-300 hover:shadow-glowSoft transition";
-  el.textContent = `[${new Date().toLocaleTimeString()}] ${line}`;
+  el.textContent = line; // Zeit steht schon in der Log-Zeile
   logBox.prepend(el);
   if (logBox.children.length > 14) logBox.removeChild(logBox.lastChild);
 }

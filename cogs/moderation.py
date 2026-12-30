@@ -533,6 +533,13 @@ class Moderation(commands.Cog):
             ephemeral=True
         )
 
+    @commands.Cog.listener()
+    async def on_member_unban(self, guild: discord.Guild, user: discord.User):
+        """Läuft bei JEDER Entbannung, auch von Hand in Discord → DB zieht nach."""
+        if get_user_status(guild.id, user.id)["active_ban"]:
+            clear_ban(guild.id, user.id)
+            guild_log(guild.id).info(f"UNBAN | {user} ({user.id}) | Bann aus DB entfernt")
+
     @app_commands.command(name="userinfo", description="Zeigt Informationen an")
     @app_commands.describe(
         user="User, über den Informationen angezeigt werden sollen"

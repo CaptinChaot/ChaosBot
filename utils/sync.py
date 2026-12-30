@@ -5,7 +5,7 @@ from utils.warnings_db import (
     get_user_status,
     save_timeout,
     clear_timeout,
-    save_ban,
+    clear_ban,
 )
 
 async def sync_user_state(
@@ -41,10 +41,9 @@ async def sync_user_state(
         try:
             await guild.fetch_ban(member)
         except discord.NotFound:
-            await guild.ban(
-                member,
-                reason="Sync: DB → Discord (Bann aktiv)"
-            )
-            actions.append("Bann aus DB erneut gesetzt")
+            # Wer auf dem Server ist, kann nicht gebannt sein: Der Bann wurde also von Hand
+            # aufgehoben (z.B. während der Bot offline war). Discord hat recht, nicht die DB.
+            clear_ban(guild.id, member.id)
+            actions.append("Aufgehobenen Bann aus DB gelöscht")
 
     return actions

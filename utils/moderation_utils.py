@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from discord.utils import utcnow
 
 from utils.permissions import get_user_perm_level, PermLevel
-from utils.logger import logger, log_to_channel
+from utils.logger import log_to_channel, guild_log
 from utils.warnings_db import (
     get_last_auto_action,
     mark_auto_action, auto_action_allowed
@@ -24,16 +24,16 @@ def can_auto_action(guild: discord.Guild, user: discord.Member) -> bool:
         return False
 
     if get_user_perm_level(user) >= PermLevel.DEV:
-        logger.info(f"AUTO ACTION SKIPPED | {user} ist Dev/Owner")
+        guild_log(guild.id).info(f"AUTO ACTION SKIPPED | {user} ist Dev/Owner")
         return False
 
     bot_member = guild.me
     if not bot_member:
-        logger.error("AUTO ACTION BLOCKED | Bot-Mitglied nicht gefunden")
+        guild_log(guild.id).error("AUTO ACTION BLOCKED | Bot-Mitglied nicht gefunden")
         return False
 
     if user.top_role >= bot_member.top_role:
-        logger.warning(
+        guild_log(guild.id).warning(
             f"AUTO ACTION BLOCKED | Bot-Rolle zu niedrig "
             f"(user={user.top_role.position}, bot={bot_member.top_role.position})"
         )
@@ -64,7 +64,7 @@ async def handle_auto_actions(*,
     if not auto_action_allowed(last_action, cooldown):
         # DB speichert "at" ohne Zeitzone (utcnow) → deshalb auch hier datetime.utcnow()
         seconds_ago = int((datetime.utcnow() - last_action["at"]).total_seconds())
-        logger.info(f"AUTO ACTION COOLDOWN | {user} | Letzte Aktion: {last_action['type']} vor {seconds_ago}s")
+        guild_log(guild.id).info(f"AUTO ACTION COOLDOWN | {user} | Letzte Aktion: {last_action['type']} vor {seconds_ago}s")
         return False
     
     last_type = last_action["type"] if last_action else None
@@ -77,7 +77,7 @@ async def handle_auto_actions(*,
         try:
             await guild.ban(user, reason="[Auto] Bann durch Verwarnungen", delete_message_days=0)
             mark_auto_action(warning_id, "ban")
-            logger.info(f"AUTO BAN | {user}")
+            guild_log(guild.id).info(f"AUTO BAN | {user}")
             if channel_id:
                 await log_to_channel(bot, channel_id, "🔨 AUTO BAN",
                     f"**User:** {user.mention} ({user.id})\n"
@@ -86,7 +86,7 @@ async def handle_auto_actions(*,
                     discord.Color.dark_red())
             return True
         except discord.Forbidden:
-            logger.error(f"AUTO BAN FAILED | Keine Berechtigung | {user}")
+            guild_log(guild.id).error(f"AUTO BAN FAILED | Keine Berechtigung | {user}")
             return False
 
     # 👢 KICK
@@ -96,7 +96,7 @@ async def handle_auto_actions(*,
         try:
             await user.kick(reason="[Auto] Kick durch Verwarnungen")
             mark_auto_action(warning_id, "kick")
-            logger.info(f"AUTO KICK | {user}")
+            guild_log(guild.id).info(f"AUTO KICK | {user}")
             if channel_id:
                 await log_to_channel(bot, channel_id, "👢 AUTO KICK",
                     f"**User:** {user.mention} ({user.id})\n"
@@ -105,7 +105,7 @@ async def handle_auto_actions(*,
                     discord.Color.orange())
             return True
         except discord.Forbidden:
-            logger.error(f"AUTO KICK FAILED | Keine Berechtigung | {user}")
+            guild_log(guild.id).error(f"AUTO KICK FAILED | Keine Berechtigung | {user}")
             return False
 
     # ⏱️ TIMEOUT
@@ -116,7 +116,7 @@ async def handle_auto_actions(*,
         try:
             await user.timeout(until, reason="[Auto] Timeout durch Verwarnungen")
             mark_auto_action(warning_id, "timeout")
-            logger.info(f"AUTO TIMEOUT | {user}")
+            guild_log(guild.id).info(f"AUTO TIMEOUT | {user}")
             if channel_id:
                 await log_to_channel(bot, channel_id, "⏱️ AUTO TIMEOUT",
                     f"**User:** {user.mention} ({user.id})\n"
@@ -125,7 +125,7 @@ async def handle_auto_actions(*,
                     discord.Color.gold())
             return True
         except discord.Forbidden:
-            logger.error(f"AUTO TIMEOUT FAILED | Keine Berechtigung | {user}")
+            guild_log(guild.id).error(f"AUTO TIMEOUT FAILED | Keine Berechtigung | {user}")
             return False
 
     return False

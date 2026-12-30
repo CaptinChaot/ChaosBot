@@ -4,7 +4,7 @@ import discord
 from utils.config import config
 from utils.guild_config import get_guild_config, get_log_channel_id
 from utils.permissions import get_user_perm_level, PermLevel
-from utils.logger import log_to_channel, logger
+from utils.logger import log_to_channel, guild_log
 from utils.tickets.constants import TICKET_TYPES
 
 
@@ -25,7 +25,7 @@ def tickets_ready(guild: discord.Guild) -> bool:
 
 def _is_support_plus(member: discord.Member) -> bool:
     level = get_user_perm_level(member)
-    logger.debug(f"PermLevel von {member} ({member.id}): {level}")
+    guild_log(member.guild.id).debug(f"PermLevel von {member} ({member.id}): {level}")
     return level >= PermLevel.SUPPORT
 
 
@@ -35,11 +35,11 @@ async def _get_ticket_owner(channel: discord.TextChannel) -> discord.Member | No
     Verwendet fetch_member (API-Call), damit auch nicht-gecachte User gefunden werden.
     """
     if not channel.topic:
-        logger.warning(f"Channel {channel.id} hat kein Topic!")
+        guild_log(channel.guild.id).warning(f"Channel {channel.id} hat kein Topic!")
         return None
 
     topic = channel.topic.strip()
-    logger.debug(f"Ticket-Topic: '{topic}'")
+    guild_log(channel.guild.id).debug(f"Ticket-Topic: '{topic}'")
 
     for part in topic.split("|"):
         part = part.strip()
@@ -47,18 +47,18 @@ async def _get_ticket_owner(channel: discord.TextChannel) -> discord.Member | No
             try:
                 user_id_str = part[5:].strip()
                 user_id = int(''.join(filter(str.isdigit, user_id_str)))  # nur Zahlen nehmen
-                logger.debug(f"Versuche Member zu finden: {user_id}")
+                guild_log(channel.guild.id).debug(f"Versuche Member zu finden: {user_id}")
 
                 member = await channel.guild.fetch_member(user_id)  # API-Call statt Cache
-                logger.debug(f"Member gefunden: {member.name} ({member.id})")
+                guild_log(channel.guild.id).debug(f"Member gefunden: {member.name} ({member.id})")
                 return member
 
             except discord.NotFound:
-                logger.warning(f"User-ID {user_id} existiert nicht mehr auf dem Server")
+                guild_log(channel.guild.id).warning(f"User-ID {user_id} existiert nicht mehr auf dem Server")
             except (ValueError, IndexError, discord.HTTPException) as e:
-                logger.error(f"Fehler beim Parsen/Fetchen von User-ID in Topic '{topic}': {e}")
+                guild_log(channel.guild.id).error(f"Fehler beim Parsen/Fetchen von User-ID in Topic '{topic}': {e}")
 
-    logger.warning(f"Kein gültiger User in Topic gefunden: '{topic}'")
+    guild_log(channel.guild.id).warning(f"Kein gültiger User in Topic gefunden: '{topic}'")
     return None
 
 
@@ -124,7 +124,7 @@ async def create_ticket_channel(
 
     existing = await _count_open_tickets(guild, user.id)
     if existing >= max_open:
-        logger.info(f"Ticket-Limit erreicht für {user} ({existing}/{max_open})")
+        guild_log(guild.id).info(f"Ticket-Limit erreicht für {user} ({existing}/{max_open})")
         return None
     
 
@@ -200,9 +200,9 @@ async def claim_ticket(
 ):
     
     level = get_user_perm_level(claimer)
-    logger.debug(f"Claim-Versuch von {claimer} in ({claimer.id}) – Level: {level}")
+    guild_log(channel.guild.id).debug(f"Claim-Versuch von {claimer} in ({claimer.id}) – Level: {level}")
     if level < PermLevel.SUPPORT:
-        logger.info(f"Claim abgelehnt – unzureichende Berechtigung (Level {level})")
+        guild_log(channel.guild.id).info(f"Claim abgelehnt – unzureichende Berechtigung (Level {level})")
         await channel.send("❌ Du hast keine Berechtigung zum Claimen.", delete_after=15)
         return False
     
@@ -210,7 +210,7 @@ async def claim_ticket(
     owner_id = owner.id if owner else "unbekannt"
 
     if not owner:
-        logger.warning(f"Ticket-Owner nicht gefunden – Claim trotzdem durchgeführt")
+        guild_log(channel.guild.id).warning(f"Ticket-Owner nicht gefunden – Claim trotzdem durchgeführt")
         await channel.send("⚠️ Ticket-Owner nicht gefunden – Claim trotzdem durchgeführt.")
 
     try:
@@ -229,7 +229,7 @@ async def claim_ticket(
         )
         return True
     except Exception as e:
-        logger.exception(f"Fehler beim Claimen: {e}")
+        guild_log(channel.guild.id).exception(f"Fehler beim Claimen: {e}")
         await channel.send(f"❌ Fehler beim Claimen: {str(e)[:100]}", delete_after=30)
         return False
         
@@ -246,9 +246,9 @@ async def archive_ticket(
     closed_by: discord.Member,
 ):
     level = get_user_perm_level(closed_by)
-    logger.debug(f"Archive-Versuch von {closed_by} in ({closed_by.id}) – Level: {level}")
+    guild_log(channel.guild.id).debug(f"Archive-Versuch von {closed_by} in ({closed_by.id}) – Level: {level}")
     if level < PermLevel.SUPPORT:
-        logger.info(f"Archivieren abgelehnt – unzureichende Berechtigung (Level {level})")
+        guild_log(channel.guild.id).info(f"Archivieren abgelehnt – unzureichende Berechtigung (Level {level})")
         await channel.send("❌ Du hast keine Berechtigung zum Archivieren.", delete_after=15)
         return False
     
@@ -281,6 +281,6 @@ async def archive_ticket(
         )
         return True
     except Exception as e:
-        logger.exception(f"Fehler beim Archivieren: {e}")
+        guild_log(channel.guild.id).exception(f"Fehler beim Archivieren: {e}")
         await channel.send(f"❌ Fehler beim Archivieren: {str(e)[:100]}", delete_after=30)
         return False

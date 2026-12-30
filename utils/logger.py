@@ -1,4 +1,5 @@
 import logging
+import re
 from pathlib import Path
 import discord
 from logging.handlers import TimedRotatingFileHandler
@@ -26,8 +27,42 @@ if not logger.handlers:
     logger.addHandler(fh)
     logger.addHandler(sh)
 
+
+class OneLineFilter(logging.Filter):
+    """Zeilenumbrüche aus Meldungen entfernen. Sonst könnte jemand über einen Text
+    (z.B. einen Kick-Grund) eine gefälschte Log-Zeile für einen anderen Server einschleusen."""
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg = " ".join(record.getMessage().splitlines())
+        record.args = None
+        return True
+
+if not logger.filters:
+    logger.addFilter(OneLineFilter())
+
 # prevent double logs if root logger also prints
 logger.propagate = False
+
+
+class GuildLogger(logging.LoggerAdapter):
+    """Schreibt [G:<Server-ID>] vor jede Meldung, damit das Dashboard Logs pro Server trennen kann."""
+    def process(self, msg, kwargs):
+        return f"[G:{self.extra['guild_id']}] {msg}", kwargs
+
+
+def guild_log(guild_id: int) -> GuildLogger:
+    return GuildLogger(logger, {"guild_id": guild_id})
+
+
+# "2026-12-30 17:45:00,123 | INFO | [G:123] KICK | ..."
+_GUILD_LINE = re.compile(r"^(\d{4}-\d\d-\d\d [\d:,]+ \| [A-Z]+ \| )\[G:(\d+)\] (.*)$")
+
+
+def parse_log_line(line: str) -> tuple[int | None, str]:
+    """Zerlegt eine Log-Zeile in (Server-ID, Zeile ohne Markierung). None = keinem Server zugeordnet."""
+    match = _GUILD_LINE.match(line)
+    if not match:
+        return None, line
+    return int(match[2]), match[1] + match[3]
 
 
 async def log_to_channel(

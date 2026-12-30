@@ -1,7 +1,7 @@
 import discord
 from discord.ext import tasks, commands
 from utils.guild_config import get_guild_config
-from utils.logger import logger
+from utils.logger import guild_log
 import aiohttp
 import asyncio
 
@@ -45,11 +45,11 @@ class StatusChannels(commands.Cog):
             return
         try:
             await channel.edit(name=new_name)
-            logger.info(f"[StatusChannels] {guild.name}: {new_name}")
+            guild_log(guild.id).info(f"[StatusChannels] {guild.name}: {new_name}")
         except discord.Forbidden:
-            logger.error(f"[StatusChannels] Keine Berechtigung für Status-Channel auf {guild.name}.")
+            guild_log(guild.id).error(f"[StatusChannels] Keine Berechtigung für Status-Channel auf {guild.name}.")
         except discord.HTTPException as e:
-            logger.error(f"[StatusChannels] HTTP Fehler auf {guild.name}: {e}")
+            guild_log(guild.id).error(f"[StatusChannels] HTTP Fehler auf {guild.name}: {e}")
 
     @update_status_channels.before_loop
     async def before_update(self):

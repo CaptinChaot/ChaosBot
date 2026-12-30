@@ -2,7 +2,7 @@ import discord
 import random
 from discord.ext import commands
 from utils.guild_config import get_guild_config
-from utils.logger import logger
+from utils.logger import guild_log
 from utils.member_log_db import log_member_event
 
 class Welcome(commands.Cog):
@@ -35,7 +35,7 @@ class Welcome(commands.Cog):
             return  # auf diesem Server nicht eingerichtet
         channel = member.guild.get_channel(channel_id)
         if not channel:
-            logger.error(f"Willkommensnachrichten aktiviert, aber Kanal mit ID {channel_id} nicht gefunden")
+            guild_log(member.guild.id).error(f"Willkommensnachrichten aktiviert, aber Kanal mit ID {channel_id} nicht gefunden")
             return
 
         # Zufälliges Template auswählen

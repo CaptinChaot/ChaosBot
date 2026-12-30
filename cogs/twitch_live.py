@@ -2,7 +2,7 @@ import os
 import discord
 import aiohttp
 from discord.ext import commands, tasks
-from utils.logger import logger
+from utils.logger import logger, guild_log
 from utils.config import config
 from utils.guild_config import get_guild_config
 
@@ -109,7 +109,7 @@ class TwitchLive(commands.Cog):
                 try:
                     await self.announce(guild, username, streams[0], user)
                 except discord.HTTPException as e:
-                    logger.warning(f"Twitch: Ankündigung auf {guild.name} fehlgeschlagen: {e}")
+                    guild_log(guild.id).warning(f"Twitch: Ankündigung auf {guild.name} fehlgeschlagen: {e}")
 
         except aiohttp.ClientConnectorDNSError as e:
             logger.warning(f"Twitch DNS/Netzproblem: {e}")
@@ -124,7 +124,7 @@ class TwitchLive(commands.Cog):
         role_id = guild_cfg.get_id("twitch", "announce_role")
 
         if not channel:
-            logger.warning(f"Twitch: Announcement Channel auf {guild.name} nicht gefunden")
+            guild_log(guild.id).warning(f"Twitch: Announcement Channel auf {guild.name} nicht gefunden")
             return
 
         title = stream["title"]

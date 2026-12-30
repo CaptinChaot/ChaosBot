@@ -4,7 +4,7 @@ from collections import defaultdict
 from discord.ext import commands
 from utils.config import config
 from utils.guild_config import get_guild_config, get_log_channel_id
-from utils.logger import logger, log_to_channel
+from utils.logger import log_to_channel, guild_log
 from utils.warnings_db import add_warning, count_warnings
 from utils.moderation_utils import handle_auto_actions
 from utils.permissions import get_user_perm_level, PermLevel
@@ -110,7 +110,7 @@ class AutoHandler(commands.Cog):
         )
         total_warnings = count_warnings(guild_id=guild.id, user_id=member.id)
 
-        logger.info(f"[AutoMod] WARN | {member} | Grund: {reason} | Total: {total_warnings}")
+        guild_log(member.guild.id).info(f"[AutoMod] WARN | {member} | Grund: {reason} | Total: {total_warnings}")
 
         # DM an User
         try:

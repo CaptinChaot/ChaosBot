@@ -1,7 +1,7 @@
 import discord
 from discord.ext import tasks, commands
 from utils.guild_config import get_guild_config
-from utils.logger import logger
+from utils.logger import guild_log
 
 
 class MemberCount(commands.Cog):
@@ -22,7 +22,7 @@ class MemberCount(commands.Cog):
             try:
                 await self.update_guild(guild)
             except Exception as e:
-                logger.error(f"[MemberCount] Fehler auf {guild.name}: {e}")
+                guild_log(guild.id).error(f"[MemberCount] Fehler auf {guild.name}: {e}")
 
     async def update_guild(self, guild: discord.Guild):
         channel_id = get_guild_config(guild.id).get_id("channels", "member_count_vc")
@@ -31,12 +31,12 @@ class MemberCount(commands.Cog):
 
         channel = guild.get_channel(channel_id)
         if channel is None:
-            logger.warning(f"[MemberCount] Kanal {channel_id} auf {guild.name} nicht gefunden.")
+            guild_log(guild.id).warning(f"[MemberCount] Kanal {channel_id} auf {guild.name} nicht gefunden.")
             return
 
         # Sicherheitscheck: Falscher Channel?
         if not channel.name.startswith("👥"):
-            logger.error(
+            guild_log(guild.id).error(
                 f"[MemberCount] Kanal '{channel.name}' ({channel_id}) "
                 f"sieht nicht wie ein Member-Count Channel aus – Update abgebrochen. "
                 f"Bitte korrekte Channel-ID einrichten."
@@ -51,11 +51,11 @@ class MemberCount(commands.Cog):
 
         try:
             await channel.edit(name=new_name)
-            logger.info(f"[MemberCount] Updated → {new_name}")
+            guild_log(guild.id).info(f"[MemberCount] Updated → {new_name}")
         except discord.Forbidden:
-            logger.error("[MemberCount] Keine Berechtigung – 'Kanäle verwalten' Permission für Bot prüfen.")
+            guild_log(guild.id).error("[MemberCount] Keine Berechtigung – 'Kanäle verwalten' Permission für Bot prüfen.")
         except discord.HTTPException as e:
-            logger.error(f"[MemberCount] HTTP Fehler: {e}")
+            guild_log(guild.id).error(f"[MemberCount] HTTP Fehler: {e}")
 
     @update_member_count.before_loop
     async def before_update_member_count(self):

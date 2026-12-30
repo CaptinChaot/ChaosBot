@@ -4,7 +4,7 @@ from discord.ext import commands
 
 from utils.decorators import require_perm
 from utils.hardening import can_moderate
-from utils.logger import logger, log_to_channel
+from utils.logger import log_to_channel, guild_log
 from utils.config import config
 from utils.guild_config import get_guild_config, get_log_channel_id
 
@@ -95,7 +95,7 @@ class Roles(commands.Cog):
             )
 
             # Logging
-            logger.info(
+            guild_log(interaction.guild_id).info(
                 f"ROLE ADD | {interaction.user} -> {user} | {role.id}:{role.name}"
             )
 
@@ -117,7 +117,7 @@ class Roles(commands.Cog):
             )
 
         except Exception as e:
-            logger.exception(f"Fehler bei /role_add: {e}")
+            guild_log(interaction.guild_id).exception(f"Fehler bei /role_add: {e}")
             if not interaction.response.is_done():
                 await interaction.response.send_message(f"❌ Interner Fehler: {str(e)[:100]}", ephemeral=True)
             else:
@@ -172,7 +172,7 @@ class Roles(commands.Cog):
             )
 
             # Logging
-            logger.info(
+            guild_log(interaction.guild_id).info(
                 f"ROLE REMOVE | {interaction.user} -> {user} | {role.id}:{role.name}"
             )
 
@@ -194,7 +194,7 @@ class Roles(commands.Cog):
             )
 
         except Exception as e:
-            logger.exception(f"Fehler bei /role_remove: {e}")
+            guild_log(interaction.guild_id).exception(f"Fehler bei /role_remove: {e}")
             if not interaction.response.is_done():
                 await interaction.response.send_message(f"❌ Interner Fehler: {str(e)[:100]}", ephemeral=True)
             else:

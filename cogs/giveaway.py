@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from discord.ext import commands, tasks
 from discord import app_commands
 from utils.config import config
-from utils.logger import logger
+from utils.logger import logger, guild_log
 from utils.permissions import get_user_perm_level, PermLevel
 from utils.giveaway_db import (
     create_giveaway, set_message_id, add_entry, remove_entry,
@@ -116,7 +116,7 @@ class Giveaway(commands.Cog):
         msg = await interaction.channel.send(embed=embed, view=view)
         set_message_id(giveaway_id, msg.id)
 
-        logger.info(f"[Giveaway] #{giveaway_id} gestartet von {interaction.user} | {preis} | {gewinner} Gewinner")
+        guild_log(interaction.guild_id).info(f"[Giveaway] #{giveaway_id} gestartet von {interaction.user} | {preis} | {gewinner} Gewinner")
         await interaction.followup.send(f"✅ Giveaway gestartet! ID zum manuellen Beenden: **{giveaway_id}**", ephemeral=True)
 
     @app_commands.command(name="giveaway_end", description="Beendet ein Giveaway manuell")
@@ -175,7 +175,7 @@ class Giveaway(commands.Cog):
         else:
             await channel.send("😔 Niemand hat am Giveaway teilgenommen.")
 
-        logger.info(f"[Giveaway] #{giveaway_id} beendet | Gewinner: {winners}")
+        guild_log(giveaway["guild_id"]).info(f"[Giveaway] #{giveaway_id} beendet | Gewinner: {winners}")
 
     @tasks.loop(minutes=1)
     async def check_giveaways(self):
@@ -187,7 +187,7 @@ class Giveaway(commands.Cog):
                         await self._end_giveaway(giveaway["id"])
                     except Exception as e:
                         # Ein kaputtes Giveaway darf nicht die ganze Schleife stoppen
-                        logger.error(f"[Giveaway] #{giveaway['id']} konnte nicht beendet werden: {e}")
+                        guild_log(guild.id).error(f"[Giveaway] #{giveaway['id']} konnte nicht beendet werden: {e}")
 
     @check_giveaways.before_loop
     async def before_check(self):

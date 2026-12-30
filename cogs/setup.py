@@ -5,7 +5,7 @@ from discord.ext import commands
 
 from utils.config import config
 from utils.guild_config import get_guild_config, update_setting
-from utils.logger import logger
+from utils.logger import guild_log
 from utils.permissions import get_user_perm_level, PermLevel
 
 # Auswahl im Command → (section, key) in guild_settings
@@ -53,7 +53,7 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
 
     def save(self, interaction: discord.Interaction, section: str, key: str, value):
         update_setting(interaction.guild_id, section, key, value)
-        logger.info(f"SETUP | {interaction.guild.name} | {interaction.user} | {section}.{key} = {value}")
+        guild_log(interaction.guild_id).info(f"SETUP | {interaction.guild.name} | {interaction.user} | {section}.{key} = {value}")
 
     @app_commands.command(name="channel", description="Legt einen Text-Channel fest (leer lassen = ausschalten)")
     @app_commands.choices(wofuer=choices(TEXT_CHANNELS))

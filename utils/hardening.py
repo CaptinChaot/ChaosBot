@@ -1,6 +1,6 @@
 import discord
 from utils.permissions import get_user_perm_level, PermLevel
-from utils.logger import logger
+from utils.logger import guild_log
 from utils.config import config
 from utils.guild_config import get_guild_config
 
@@ -25,7 +25,7 @@ def can_moderate(
     bot: discord.Member | None = interaction.guild.me
 
     if not bot:
-        logger.error("HARDENING | Bot-Mitglied nicht gefunden")
+        guild_log(interaction.guild_id).error("HARDENING | Bot-Mitglied nicht gefunden")
         return False, "Interner Fehler (Bot nicht gefunden)."
 
     # Aktionen OHNE Target (z.B. reload)

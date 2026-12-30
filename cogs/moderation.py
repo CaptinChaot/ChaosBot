@@ -8,7 +8,7 @@ from utils.hardening import can_moderate
 from utils.config import config
 from utils.guild_config import get_log_channel_id
 from utils.hardlock import hardlock_check, hardlock_log_line
-from utils.logger import logger, log_to_channel
+from utils.logger import log_to_channel, guild_log
 from utils.sync import sync_user_state
 from utils.moderation_utils import handle_auto_actions
 from utils.decorators import require_perm
@@ -46,7 +46,7 @@ class Moderation(commands.Cog):
         # Hardlock Check
         allowed, block_reason = hardlock_check(interaction, user)
         if not allowed:
-            logger.warning(hardlock_log_line(interaction, user, block_reason))
+            guild_log(interaction.guild_id).warning(hardlock_log_line(interaction, user, block_reason))
             await interaction.followup.send(f"❌ {block_reason}", ephemeral=True)
             return
 
@@ -74,7 +74,7 @@ class Moderation(commands.Cog):
                 f"**Grund:** {reason}\n",
                 discord.Color.gold(),
             )
-        logger.info(f"TIMEOUT | {interaction.user} -> {user} | {duration}s | {reason}")
+        guild_log(interaction.guild_id).info(f"TIMEOUT | {interaction.user} -> {user} | {duration}s | {reason}")
 
         await interaction.followup.send(
             f"✅ {user.mention} wurde für {duration} Sekunden in Timeout gesetzt. Grund: {reason}",
@@ -95,7 +95,7 @@ class Moderation(commands.Cog):
         # Hardlock Check
         allowed, block_reason = hardlock_check(interaction, user)
         if not allowed:
-            logger.warning(hardlock_log_line(interaction, user, block_reason))
+            guild_log(interaction.guild_id).warning(hardlock_log_line(interaction, user, block_reason))
             await interaction.followup.send(f"❌ {block_reason}", ephemeral=True)
             return
 
@@ -118,7 +118,7 @@ class Moderation(commands.Cog):
                 f"**User:** {user.mention} (ID: {user.id})\n",
                 discord.Color.green(),
             )
-        logger.info(f"UNTIMEOUT | {interaction.user} -> {user}")
+        guild_log(interaction.guild_id).info(f"UNTIMEOUT | {interaction.user} -> {user}")
 
         await interaction.followup.send(
             f"✅ Timeout von {user.mention} wurde entfernt.\n**Grund:** {reason}",
@@ -389,7 +389,7 @@ class Moderation(commands.Cog):
         # Hardlock Check
         allowed, block_reason = hardlock_check(interaction, user)
         if not allowed:
-            logger.warning(hardlock_log_line(interaction, user, block_reason))
+            guild_log(interaction.guild_id).warning(hardlock_log_line(interaction, user, block_reason))
             await interaction.followup.send(f"❌ {block_reason}", ephemeral=True)
             return
 
@@ -413,7 +413,7 @@ class Moderation(commands.Cog):
                 f"**Grund:** {reason}\n",
                 discord.Color.orange(),
             )
-        logger.info(f"KICK | {interaction.user} -> {user} | {reason}")
+        guild_log(interaction.guild_id).info(f"KICK | {interaction.user} -> {user} | {reason}")
 
         await interaction.followup.send(
             f"✅ {user.mention} wurde gekickt. Grund: {reason}",
@@ -442,7 +442,7 @@ class Moderation(commands.Cog):
         # Hardlock Check
         allowed, block_reason = hardlock_check(interaction, user)
         if not allowed:
-            logger.warning(hardlock_log_line(interaction, user, block_reason))
+            guild_log(interaction.guild_id).warning(hardlock_log_line(interaction, user, block_reason))
             await interaction.followup.send(f"❌ {block_reason}", ephemeral=True)
             return
 
@@ -474,7 +474,7 @@ class Moderation(commands.Cog):
                 f"**Grund:** {reason}\n",
                 discord.Color.dark_red(),
             )
-        logger.info(f"BAN | {interaction.user} -> {user} | {reason}")
+        guild_log(interaction.guild_id).info(f"BAN | {interaction.user} -> {user} | {reason}")
 
         await interaction.followup.send(
             f"✅ {user.mention} wurde gebannt. Grund: {reason}",
@@ -512,7 +512,7 @@ class Moderation(commands.Cog):
             return
 
         clear_ban(interaction.guild.id, user.id)
-        logger.warning(f"CLEAR_BAN CALLED for {user.id}")
+        guild_log(interaction.guild_id).warning(f"CLEAR_BAN CALLED for {user.id}")
 
         # Loggen
         channel_id = get_log_channel_id(interaction.guild_id, "moderation")
@@ -526,7 +526,7 @@ class Moderation(commands.Cog):
                 f"**Grund:** {reason}\n",
                 discord.Color.green(),
             )
-        logger.info(f"UNBAN | {interaction.user} -> {uid} | {reason}")
+        guild_log(interaction.guild_id).info(f"UNBAN | {interaction.user} -> {uid} | {reason}")
 
         await interaction.followup.send(
             f"✅ User mit ID `{uid}` wurde entbannt. Grund: {reason}",
@@ -756,7 +756,7 @@ class Moderation(commands.Cog):
                     f"**Anzahl:** {deleted_count}\n",
                     discord.Color.orange(),
                 )
-            logger.info(f"CLEAR | {interaction.user} | Channel #{channel.name} ({channel.id}) | {deleted_count} msgs")
+            guild_log(interaction.guild_id).info(f"CLEAR | {interaction.user} | Channel #{channel.name} ({channel.id}) | {deleted_count} msgs")
 
             await interaction.followup.send(f"✅ {deleted_count} Nachrichten wurden gelöscht.", ephemeral=True)
 
@@ -764,7 +764,7 @@ class Moderation(commands.Cog):
             await interaction.followup.send("❌ Mir fehlen die Rechte, Nachrichten zu löschen.", ephemeral=True)
 
         except Exception as e:
-            logger.exception(f"Fehler beim Löschen von Nachrichten: {e}")
+            guild_log(interaction.guild_id).exception(f"Fehler beim Löschen von Nachrichten: {e}")
             await interaction.followup.send(f"❌ Fehler beim Löschen: {str(e)[:100]}", ephemeral=True)
 
     @app_commands.command(name="sync_user", description="Synchronisiert den DB-Status mit Discord")
@@ -799,7 +799,7 @@ class Moderation(commands.Cog):
                 f"**Aktionen:**\n" + "\n".join(actions),
                 discord.Color.orange()
             )
-        logger.warning(f"SYNC_USER | {interaction.user} -> {user} | {', '.join(actions)}")
+        guild_log(interaction.guild_id).warning(f"SYNC_USER | {interaction.user} -> {user} | {', '.join(actions)}")
 
         await interaction.followup.send(
             f"🔄 **Synchronisation abgeschlossen ({len(actions)} Aktion(en))**:\n"

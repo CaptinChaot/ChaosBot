@@ -1,7 +1,7 @@
 import discord
 from discord.ext import commands
 from utils.guild_config import get_guild_config
-from utils.logger import logger
+from utils.logger import guild_log
 
 
 class RulesReaction(commands.Cog):
@@ -31,12 +31,12 @@ class RulesReaction(commands.Cog):
         reaction_role_key = guild_cfg.rules.get("reaction_role") or ""
         role_id = guild_cfg.get_id("roles", reaction_role_key)
         if not role_id:
-            logger.error(f"[RulesReaction] Rolle '{reaction_role_key}' auf {guild.name} nicht eingerichtet.")
+            guild_log(guild.id).error(f"[RulesReaction] Rolle '{reaction_role_key}' auf {guild.name} nicht eingerichtet.")
             return
 
         role = guild.get_role(role_id)
         if role is None:
-            logger.error(f"[RulesReaction] Rolle ID {role_id} nicht auf dem Server gefunden.")
+            guild_log(payload.guild_id).error(f"[RulesReaction] Rolle ID {role_id} nicht auf dem Server gefunden.")
             return
 
         member = payload.member
@@ -44,11 +44,11 @@ class RulesReaction(commands.Cog):
         # Rolle vergeben
         try:
             await member.add_roles(role, reason="Regeln akzeptiert ✅")
-            logger.info(f"[RulesReaction] {member} hat Rolle '{role.name}' erhalten.")
+            guild_log(payload.guild_id).info(f"[RulesReaction] {member} hat Rolle '{role.name}' erhalten.")
         except discord.Forbidden:
-            logger.error("[RulesReaction] Keine Berechtigung – 'Rollen verwalten' Permission prüfen.")
+            guild_log(payload.guild_id).error("[RulesReaction] Keine Berechtigung – 'Rollen verwalten' Permission prüfen.")
         except discord.HTTPException as e:
-            logger.error(f"[RulesReaction] HTTP Fehler: {e}")
+            guild_log(payload.guild_id).error(f"[RulesReaction] HTTP Fehler: {e}")
 
         # Reaction entfernen
         try:
@@ -56,7 +56,7 @@ class RulesReaction(commands.Cog):
             message = await channel.fetch_message(rules_message_id)
             await message.remove_reaction(payload.emoji, member)
         except Exception as e:
-            logger.warning(f"[RulesReaction] Reaction konnte nicht entfernt werden: {e}")
+            guild_log(payload.guild_id).warning(f"[RulesReaction] Reaction konnte nicht entfernt werden: {e}")
 
 
 async def setup(bot: commands.Bot):

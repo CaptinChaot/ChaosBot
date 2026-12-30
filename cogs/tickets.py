@@ -2,7 +2,7 @@ import discord
 from discord.ext import commands
 from discord import app_commands
 
-from utils.logger import logger
+from utils.logger import logger, guild_log
 from utils.config import config
 from utils.tickets.views import TicketPanelView, TicketChannelView
 from utils.tickets.manager import create_ticket_channel, claim_ticket, archive_ticket, tickets_ready
@@ -61,7 +61,7 @@ class Tickets(commands.Cog):
             await interaction.followup.send("✅ Ticket-Panel gesendet.", ephemeral=True)
 
         except Exception as e:
-            logger.exception(f"Fehler beim Senden des Panels: {e}")
+            guild_log(interaction.guild_id).exception(f"Fehler beim Senden des Panels: {e}")
             await interaction.followup.send(f"❌ Fehler: {str(e)[:100]}", ephemeral=True)
 
     # /sync_tickets (OWNER)
@@ -85,7 +85,7 @@ class Tickets(commands.Cog):
             synced = await self.bot.tree.sync()
             await interaction.followup.send(f"✅ {len(synced)} Commands synchronisiert.", ephemeral=True)
         except Exception as e:
-            logger.exception(f"Sync-Fehler: {e}")
+            guild_log(interaction.guild_id).exception(f"Sync-Fehler: {e}")
             await interaction.followup.send(f"❌ Sync fehlgeschlagen: {str(e)[:100]}", ephemeral=True)
 
     # EVENT: Ticket-Submit (aus Modal)
@@ -119,15 +119,15 @@ class Tickets(commands.Cog):
             await interaction.followup.send(f"✅ Ticket erstellt: {channel.mention}", ephemeral=True)
 
         except discord.Forbidden as e:
-            logger.error(f"Forbidden bei Ticket-Erstellung: {e}")
+            guild_log(interaction.guild_id).error(f"Forbidden bei Ticket-Erstellung: {e}")
             await interaction.followup.send("❌ Bot fehlen Rechte (Manage Channels?).", ephemeral=True)
 
         except discord.HTTPException as e:
-            logger.error(f"HTTP-Fehler bei Ticket: {e}")
+            guild_log(interaction.guild_id).error(f"HTTP-Fehler bei Ticket: {e}")
             await interaction.followup.send(f"❌ Discord-Fehler: {e}", ephemeral=True)
 
         except Exception as e:
-            logger.exception(f"Ticket-Submit Fehler: {e}")
+            guild_log(interaction.guild_id).exception(f"Ticket-Submit Fehler: {e}")
             await interaction.followup.send(f"❌ Fehler: {str(e)[:100]}", ephemeral=True)
 
     # COMPONENTS: Claim / Close Buttons
@@ -169,14 +169,14 @@ class Tickets(commands.Cog):
                     await interaction.followup.send("🗂 Ticket archiviert.", ephemeral=True)
 
         except PermissionError as perm_err:
-            logger.info(f"Kein Claim/Close möglich – fehlende Berechtigung: {perm_err}")
+            guild_log(interaction.guild_id).info(f"Kein Claim/Close möglich – fehlende Berechtigung: {perm_err}")
             await interaction.followup.send(
                 f"❌ {str(perm_err)} – Du brauchst Support+ Rechte.",
                 ephemeral=True
             )
 
         except Exception as e:
-            logger.exception(f"Ticket-Button Fehler ({custom_id}): {e}")
+            guild_log(interaction.guild_id).exception(f"Ticket-Button Fehler ({custom_id}): {e}")
             if not interaction.response.is_done():
                 await interaction.response.send_message(f"❌ Unerwarteter Fehler: {str(e)[:100]}", ephemeral=True)
 

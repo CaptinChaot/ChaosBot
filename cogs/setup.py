@@ -17,6 +17,14 @@ TEXT_CHANNELS = {
     "Ticket-Verlauf": ("log_channels", "tickets"),
 }
 
+# /setup ausschalten: alle Werte, die dafür geleert werden
+TURN_OFF = {name: [target] for name, target in TEXT_CHANNELS.items()} | {
+    "Regeln": [("channels", "rules_channel"), ("rules", "message_id")],
+    "Mitgliederzahl": [("channels", "member_count_vc")],
+    "Tickets": [("tickets", "category_open"), ("tickets", "category_closed")],
+    "Twitch": [("twitch", "username"), ("twitch", "announce_channel"), ("twitch", "announce_role")],
+}
+
 ROLES = {
     "Owner": "owner",
     "Co-Owner": "co_owner",
@@ -56,30 +64,40 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
         update_setting(interaction.guild_id, section, key, value)
         guild_log(interaction.guild_id).info(f"SETUP | {interaction.guild.name} | {interaction.user} | {section}.{key} = {value}")
 
-    @app_commands.command(name="channel", description="Legt einen Text-Channel fest (leer lassen = ausschalten)")
+    @app_commands.command(name="channel", description="Legt einen Text-Channel fest (abschalten: /setup ausschalten)")
     @app_commands.choices(wofuer=choices(TEXT_CHANNELS))
-    async def channel(self, interaction: discord.Interaction, wofuer: str, channel: discord.TextChannel | None = None):
-        if channel:
-            perms = channel.permissions_for(interaction.guild.me)
-            if not (perms.view_channel and perms.send_messages and perms.embed_links and perms.attach_files):
-                await interaction.response.send_message(
-                    f"❌ In {channel.mention} fehlen mir Rechte: Kanal ansehen, Nachrichten senden, Links einbetten, Dateien anhängen.",
-                    ephemeral=True)
-                return
+    async def channel(self, interaction: discord.Interaction, wofuer: str, channel: discord.TextChannel):
+        perms = channel.permissions_for(interaction.guild.me)
+        if not (perms.view_channel and perms.send_messages and perms.embed_links and perms.attach_files):
+            await interaction.response.send_message(
+                f"❌ In {channel.mention} fehlen mir Rechte: Kanal ansehen, Nachrichten senden, Links einbetten, Dateien anhängen.",
+                ephemeral=True)
+            return
         section, key = TEXT_CHANNELS[wofuer]
-        self.save(interaction, section, key, channel.id if channel else None)
-        await interaction.response.send_message(
-            f"✅ {wofuer}: {channel.mention if channel else 'ausgeschaltet'}", ephemeral=True)
+        self.save(interaction, section, key, channel.id)
+        await interaction.response.send_message(f"✅ {wofuer}: {channel.mention}", ephemeral=True)
 
-    @app_commands.command(name="rolle", description="Legt fest, welche Rolle welches Bot-Level hat (leer = entfernen)")
+    @app_commands.command(name="ausschalten", description="Schaltet eine Funktion auf diesem Server aus")
+    @app_commands.choices(wofuer=choices(TURN_OFF))
+    async def ausschalten(self, interaction: discord.Interaction, wofuer: str):
+        for section, key in TURN_OFF[wofuer]:
+            self.save(interaction, section, key, None)
+        await interaction.response.send_message(f"✅ {wofuer}: ausgeschaltet", ephemeral=True)
+
+    @app_commands.command(name="rolle", description="Legt fest, welche Rolle welches Bot-Level hat")
     @app_commands.choices(level=choices(ROLES))
-    async def rolle(self, interaction: discord.Interaction, level: str, rolle: discord.Role | None = None):
-        if rolle and rolle.is_default():
+    async def rolle(self, interaction: discord.Interaction, level: str, rolle: discord.Role):
+        if rolle.is_default():
             await interaction.response.send_message("❌ @everyone geht hier nicht.", ephemeral=True)
             return
-        self.save(interaction, "roles", ROLES[level], rolle.id if rolle else None)
-        await interaction.response.send_message(
-            f"✅ {level}: {rolle.mention if rolle else 'entfernt'}", ephemeral=True)
+        self.save(interaction, "roles", ROLES[level], rolle.id)
+        await interaction.response.send_message(f"✅ {level}: {rolle.mention}", ephemeral=True)
+
+    @app_commands.command(name="rolle_entfernen", description="Nimmt einem Bot-Level die Rolle wieder weg")
+    @app_commands.choices(level=choices(ROLES))
+    async def rolle_entfernen(self, interaction: discord.Interaction, level: str):
+        self.save(interaction, "roles", ROLES[level], None)
+        await interaction.response.send_message(f"✅ {level}: entfernt", ephemeral=True)
 
     @app_commands.command(name="tickets", description="Legt die Kategorien für offene und archivierte Tickets fest")
     async def tickets(self, interaction: discord.Interaction, offen: discord.CategoryChannel, archiv: discord.CategoryChannel):
@@ -115,16 +133,15 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
         self.save(interaction, "roles", "rules_role", rolle.id)
         await interaction.followup.send(f"✅ Wer dort mit ✅ reagiert, bekommt {rolle.mention}.", ephemeral=True)
 
-    @app_commands.command(name="mitgliederzahl", description="Voice-Channel, der die Mitgliederzahl anzeigt (leer = aus)")
-    async def mitgliederzahl(self, interaction: discord.Interaction, channel: discord.VoiceChannel | None = None):
-        if channel and not channel.name.startswith("👥"):
+    @app_commands.command(name="mitgliederzahl", description="Voice-Channel, der die Mitgliederzahl anzeigt")
+    async def mitgliederzahl(self, interaction: discord.Interaction, channel: discord.VoiceChannel):
+        if not channel.name.startswith("👥"):
             await interaction.response.send_message(
                 "❌ Der Channel wird umbenannt. Damit es nicht den falschen trifft, muss sein Name mit 👥 anfangen.",
                 ephemeral=True)
             return
-        self.save(interaction, "channels", "member_count_vc", channel.id if channel else None)
-        await interaction.response.send_message(
-            f"✅ Mitgliederzahl: {channel.mention if channel else 'ausgeschaltet'}", ephemeral=True)
+        self.save(interaction, "channels", "member_count_vc", channel.id)
+        await interaction.response.send_message(f"✅ Mitgliederzahl: {channel.mention}", ephemeral=True)
 
     @app_commands.command(name="twitch", description="Kündigt an, wenn ein Twitch-Kanal live geht")
     @app_commands.describe(rolle="Wird bei jeder Ankündigung gepingt (optional)")

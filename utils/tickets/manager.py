@@ -2,7 +2,7 @@
 
 import discord
 from utils.config import config
-from utils.guild_config import get_log_channel_id
+from utils.guild_config import get_guild_config, get_log_channel_id
 from utils.permissions import get_user_perm_level, PermLevel
 from utils.logger import log_to_channel, logger
 from utils.tickets.constants import TICKET_TYPES
@@ -12,11 +12,15 @@ from utils.tickets.constants import TICKET_TYPES
 # Helpers
 # ==================================================
 
-def _ticket_cfg() -> dict:
-    tickets_cfg = config.tickets
-    if not tickets_cfg or not isinstance(tickets_cfg, dict):
-        raise RuntimeError("tickets-Block fehlt oder ist ungültig in config.yaml")
-    return tickets_cfg
+def _ticket_category(guild: discord.Guild, key: str) -> discord.CategoryChannel | None:
+    """Kategorie DIESES Servers. key: "category_open" oder "category_closed"."""
+    category = guild.get_channel(get_guild_config(guild.id).get_id("tickets", key))
+    return category if isinstance(category, discord.CategoryChannel) else None
+
+
+def tickets_ready(guild: discord.Guild) -> bool:
+    """Sind auf diesem Server beide Ticket-Kategorien eingerichtet?"""
+    return all(_ticket_category(guild, key) for key in ("category_open", "category_closed"))
 
 
 def _is_support_plus(member: discord.Member) -> bool:
@@ -63,8 +67,7 @@ async def _get_ticket_owner(channel: discord.TextChannel) -> discord.Member | No
 # ==================================================
 
 async def _count_open_tickets(guild: discord.Guild, user_id: int) -> int:
-    cfg = _ticket_cfg()
-    category = guild.get_channel(int(cfg["category_open"]))
+    category = _ticket_category(guild, "category_open")
     if not category:
         return 0
 
@@ -75,10 +78,9 @@ async def _count_open_tickets(guild: discord.Guild, user_id: int) -> int:
     return count
 
 async def  _count_all_tickets(guild: discord.Guild, user_id: int) -> int:
-    cfg = _ticket_cfg()
     count = 0
     for cat_key in ["category_open", "category_closed"]:
-        category = guild.get_channel(int(cfg[cat_key]))
+        category = _ticket_category(guild, cat_key)
         if not category:
             continue
         for channel in category.channels:
@@ -87,8 +89,7 @@ async def  _count_all_tickets(guild: discord.Guild, user_id: int) -> int:
     return count            
 
 async def _has_ticket_of_type(guild: discord.Guild, user_id: int, ticket_type: str) -> bool:
-    cfg = _ticket_cfg()
-    category = guild.get_channel(int(cfg["category_open"]))
+    category = _ticket_category(guild, "category_open")
     if not category:
         return False
 
@@ -112,16 +113,14 @@ async def create_ticket_channel(
     ticket_type: str,
     description: str,
 ):
-    cfg = _ticket_cfg()
-
-    category = guild.get_channel(int(cfg["category_open"]))
-    if not category or not isinstance(category, discord.CategoryChannel):
-        raise RuntimeError(f"Ticket-OPEN-Kategorie nicht gefunden: ID {cfg.get('category_open')}")
+    category = _ticket_category(guild, "category_open")
+    if not category:
+        raise RuntimeError("Ticket-Kategorie nicht gefunden – bitte /setup tickets ausführen")
     # ============================
     # LIMIT-PRÜFUNG (NEU)
     # ============================
 
-    max_open = cfg.get("max_open_per_user", 3)
+    max_open = config.tickets.get("max_open_per_user", 3)
 
     existing = await _count_open_tickets(guild, user.id)
     if existing >= max_open:
@@ -135,10 +134,11 @@ async def create_ticket_channel(
     }
 
     # Support-Rollen
+    guild_cfg = get_guild_config(guild.id)
     for role_name in ["supporter", "moderator", "admin", "dev", "co_owner", "owner"]:
-        role_id = config.roles.get(role_name)
+        role_id = guild_cfg.get_id("roles", role_name)
         if role_id:
-            role = guild.get_role(int(role_id))
+            role = guild.get_role(role_id)
             if role:
                 overwrites[role] = discord.PermissionOverwrite(
                     view_channel=True, send_messages=True, read_message_history=True
@@ -252,15 +252,14 @@ async def archive_ticket(
         await channel.send("❌ Du hast keine Berechtigung zum Archivieren.", delete_after=15)
         return False
     
-    cfg = _ticket_cfg()
-    archive_category = channel.guild.get_channel(int(cfg["category_closed"]))
+    archive_category = _ticket_category(channel.guild, "category_closed")
     if not archive_category:
-        raise RuntimeError("Ticket-ARCHIV-Kategorie nicht gefunden")
+        raise RuntimeError("Ticket-Archiv nicht gefunden – bitte /setup tickets ausführen")
 
     overwrites = channel.overwrites.copy()
     owner = await _get_ticket_owner(channel)
 
-    if cfg.get("archive", {}).get("hide_from_user", True):
+    if config.tickets.get("archive", {}).get("hide_from_user", True):
         if owner:
             overwrites[owner] = discord.PermissionOverwrite(view_channel=False)
     try:

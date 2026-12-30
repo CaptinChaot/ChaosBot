@@ -5,11 +5,8 @@ from discord import app_commands
 from utils.logger import logger
 from utils.config import config
 from utils.tickets.views import TicketPanelView, TicketChannelView
-from utils.tickets.manager import create_ticket_channel, claim_ticket, archive_ticket
+from utils.tickets.manager import create_ticket_channel, claim_ticket, archive_ticket, tickets_ready
 from utils.permissions import get_user_perm_level, PermLevel
-
-
-GUILD = discord.Object(id=config.guild_id)
 
 
 class Tickets(commands.Cog):
@@ -31,7 +28,6 @@ class Tickets(commands.Cog):
         name="send_ticket_panel",
         description="Sendet das Ticket-Panel (DEV/OWNER only)"
     )
-    @app_commands.guilds(GUILD)
     async def send_ticket_panel(self, interaction: discord.Interaction):
         if not config.features.get("tickets", False):
             await interaction.response.send_message("Ticket-System ist deaktiviert.", ephemeral=True)
@@ -39,6 +35,11 @@ class Tickets(commands.Cog):
 
         if get_user_perm_level(interaction.user) < PermLevel.DEV:
             await interaction.response.send_message("❌ Keine Berechtigung.", ephemeral=True)
+            return
+
+        if not tickets_ready(interaction.guild):
+            await interaction.response.send_message(
+                "❌ Erst die Kategorien mit `/setup tickets` festlegen.", ephemeral=True)
             return
 
         await interaction.response.defer(ephemeral=True)
@@ -66,22 +67,22 @@ class Tickets(commands.Cog):
     # /sync_tickets (OWNER)
     @app_commands.command(
         name="sync_tickets",
-        description="Synchronisiert Ticket Slash Commands (OWNER)"
+        description="Synchronisiert alle Slash Commands (Bot-Besitzer)"
     )
-    @app_commands.guilds(GUILD)
     async def sync_tickets(self, interaction: discord.Interaction):
         if not config.features.get("tickets", False):
             await interaction.response.send_message("Ticket-System deaktiviert.", ephemeral=True)
             return
 
-        if interaction.user.id != interaction.guild.owner_id:
-            await interaction.response.send_message("❌ Nur Owner.", ephemeral=True)
+        # Commands gelten jetzt für alle Server → nur der Bot-Besitzer
+        if not await self.bot.is_owner(interaction.user):
+            await interaction.response.send_message("❌ Nur der Bot-Besitzer.", ephemeral=True)
             return
 
         await interaction.response.defer(ephemeral=True)
 
         try:
-            synced = await self.bot.tree.sync(guild=interaction.guild)
+            synced = await self.bot.tree.sync()
             await interaction.followup.send(f"✅ {len(synced)} Commands synchronisiert.", ephemeral=True)
         except Exception as e:
             logger.exception(f"Sync-Fehler: {e}")

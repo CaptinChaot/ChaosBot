@@ -9,11 +9,16 @@ from utils.faction_db import Faction
 from utils.guild_config import get_guild_config, update_setting
 from utils.logger import guild_log
 from utils.modals import TextModal, text_field
-from utils.permissions import has_permission
+from utils.permissions import PermLevel, get_role_to_level, has_permission
 
 MAX_FACTIONS = 25       # mehr passt nicht in die Vorschläge von Discord und nicht in eine Listen-Nachricht
 MAX_NAME = 40
 MAX_IMAGE_MB = 8
+
+# Rollen mit solchen Rechten fasst der Bot bei Fraktionen nicht an, sonst bekäme eine Leitung versehentlich Mod-Rechte
+RISKY = discord.Permissions.elevated() | discord.Permissions(
+    moderate_members=True, manage_nicknames=True, manage_events=True, mention_everyone=True,
+    mute_members=True, deafen_members=True, move_members=True, view_audit_log=True)
 
 Name = app_commands.Range[str, 2, MAX_NAME]
 
@@ -75,6 +80,50 @@ class Factions(commands.GroupCog, group_name="fraktion", group_description="Frak
         if image.size > MAX_IMAGE_MB * 1024 * 1024:
             return f"❌ Das Bild ist zu groß (höchstens {MAX_IMAGE_MB} MB)."
         return None
+
+    @staticmethod
+    def role_problem(role: discord.Role) -> str | None:
+        """Grund, warum der Bot diese Rolle nicht vergeben, umbenennen oder löschen darf. None = alles gut."""
+        if role.managed or role >= role.guild.me.top_role:
+            return f"{role.mention} liegt über meiner Rolle, zieh meine Bot-Rolle in der Liste darüber"
+        if role.permissions.value & RISKY.value:
+            return f"{role.mention} hat Team-Rechte"
+        if get_role_to_level(role.guild.id).get(role.id, PermLevel.MEMBER) > PermLevel.MEMBER:
+            return f"{role.mention} ist eine Team-Rolle vom Bot"
+        return None
+
+    async def ensure_role(self, guild: discord.Guild, name: str, author: discord.Member) -> tuple[discord.Role | None, str]:
+        """Sucht eine Rolle mit dem Namen der Fraktion oder legt sie an. Rückgabe: (Rolle, Satz für die Antwort)."""
+        existing = discord.utils.find(lambda r: r.name.lower() == name.lower() and not r.is_default(), guild.roles)
+        if existing:
+            if problem := self.role_problem(existing):
+                return None, f"\n⚠️ Keine Rolle gesetzt: {problem}."
+            return existing, f"\n🎭 Vorhandene Rolle {existing.mention} benutzt."
+        try:
+            role = await guild.create_role(
+                name=name, permissions=discord.Permissions.none(), color=discord.Color.random(seed=name.lower()),
+                hoist=True, reason=f"Fraktion angelegt von {author}")
+        except discord.HTTPException as e:
+            guild_log(guild.id).warning(f"FRAKTION | Rolle {name} konnte nicht angelegt werden: {e}")
+            return None, "\n⚠️ Ich konnte keine Rolle anlegen. Mir fehlt vermutlich „Rollen verwalten“."
+        # Discord meldet neue Rollen einen Moment später. Ohne Warten fehlt sie in Ankündigung und Liste.
+        for _ in range(30):
+            if guild.get_role(role.id):
+                break
+            await asyncio.sleep(0.1)
+        return role, f"\n🎭 Rolle {role.mention} angelegt."
+
+    async def give_role(self, member: discord.Member, role: discord.Role | None) -> str:
+        """Gibt der Leitung die Fraktions-Rolle. Rückgabe: Warnung oder ""."""
+        if role is None or role in member.roles:
+            return ""
+        if problem := self.role_problem(role):
+            return f"\n⚠️ {member.mention} hat die Rolle nicht bekommen: {problem}."
+        try:
+            await member.add_roles(role, reason="Leitung der Fraktion")
+            return ""
+        except discord.HTTPException:
+            return f"\n⚠️ Ich konnte {member.mention} die Rolle {role.mention} nicht geben."
 
     async def announce(self, guild: discord.Guild, faction: Faction, author: discord.Member, title: str, text: str,
                        *, image: discord.Attachment | None = None, ping: bool = False) -> str:
@@ -145,7 +194,7 @@ class Factions(commands.GroupCog, group_name="fraktion", group_description="Frak
 
     @app_commands.command(name="erstellen", description="Neue Fraktion anlegen und ankündigen")
     @app_commands.describe(name="Name der Fraktion", leitung="Wer leitet die Fraktion?",
-                           rolle="Discord-Rolle der Fraktion (optional)", bild="Logo oder Bild für die Ankündigung (optional)")
+                           rolle="Leer lassen: Der Bot legt die Rolle selbst an", bild="Logo oder Bild für die Ankündigung (optional)")
     async def erstellen(self, interaction: discord.Interaction, name: Name, leitung: discord.Member,
                         rolle: discord.Role | None = None, bild: discord.Attachment | None = None):
         name = " ".join(name.split())
@@ -170,8 +219,13 @@ class Factions(commands.GroupCog, group_name="fraktion", group_description="Frak
             if faction is None:
                 return f"❌ **{clean(name)}** gibt es schon."
             guild_log(inter.guild_id).info(f"FRAKTION | {inter.user} hat {name} angelegt")
+            role, role_note = (rolle, "") if rolle else await self.ensure_role(inter.guild, name, inter.user)
+            if role and not rolle:
+                faction.role_id = role.id
+                db.update_faction(faction)
+            role_note += await self.give_role(leitung, role)
             result = await self.announce(inter.guild, faction, inter.user, f"🆕 Neue Fraktion: {clean(name)}", description, image=bild, ping=True)
-            return f"✅ **{clean(name)}** ist angelegt.\n{result}{await self.refresh_list(inter.guild)}"
+            return f"✅ **{clean(name)}** ist angelegt.{role_note}\n{result}{await self.refresh_list(inter.guild)}"
 
         await interaction.response.send_modal(TextModal("Neue Fraktion", [text_field("Beschreibung", 1000)], done))
 
@@ -228,6 +282,7 @@ class Factions(commands.GroupCog, group_name="fraktion", group_description="Frak
             if current is None:
                 return "❌ Die Fraktion wurde inzwischen aufgelöst."
             changes = []
+            old_name = current.name
             if name and name != current.name:
                 changes.append(f"**Name:** {clean(current.name)} → {clean(name)}")
                 current.name = name
@@ -245,9 +300,16 @@ class Factions(commands.GroupCog, group_name="fraktion", group_description="Frak
             if not db.update_faction(current):
                 return f"❌ **{clean(current.name)}** gibt es schon."
             guild_log(inter.guild_id).info(f"FRAKTION | {inter.user} hat {current.name} bearbeitet")
-            result = ""
+            role = inter.guild.get_role(current.role_id or 0)
+            result = await self.give_role(leitung, role) if leitung else ""
+            # Heißt die Rolle wie die Fraktion, wird sie mit umbenannt
+            if role and current.name != old_name and role.name.lower() == old_name.lower() and not self.role_problem(role):
+                try:
+                    await role.edit(name=current.name, reason=f"Fraktion umbenannt von {inter.user}")
+                except discord.HTTPException:
+                    result += f"\n⚠️ Die Rolle {role.mention} konnte ich nicht umbenennen."
             if ankuendigen:
-                result = "\n" + await self.announce(inter.guild, current, inter.user, f"🔄 Änderung bei {clean(current.name)}", "\n".join(changes))
+                result += "\n" + await self.announce(inter.guild, current, inter.user, f"🔄 Änderung bei {clean(current.name)}", "\n".join(changes))
             return f"✅ **{clean(current.name)}** ist geändert.{result}{await self.refresh_list(inter.guild)}"
 
         if beschreibung:
@@ -258,9 +320,11 @@ class Factions(commands.GroupCog, group_name="fraktion", group_description="Frak
             await interaction.followup.send(await done(interaction), ephemeral=True)
 
     @app_commands.command(name="aufloesen", description="Fraktion auflösen und das ankündigen")
-    @app_commands.describe(fraktion="Welche Fraktion?", grund="Steht in der Ankündigung (optional)")
+    @app_commands.describe(fraktion="Welche Fraktion?", grund="Steht in der Ankündigung (optional)",
+                           rolle_loeschen="Auch die Discord-Rolle löschen? (Standard: nein)")
     @app_commands.autocomplete(fraktion=suggest)
-    async def aufloesen(self, interaction: discord.Interaction, fraktion: str, grund: app_commands.Range[str, 1, 500] | None = None):
+    async def aufloesen(self, interaction: discord.Interaction, fraktion: str,
+                        grund: app_commands.Range[str, 1, 500] | None = None, rolle_loeschen: bool = False):
         if not self.may_edit(interaction.user):
             return await self.deny(interaction, "❌ Fraktionen auflösen können nur Admins.")
         faction = self.find(interaction.guild_id, fraktion)
@@ -269,10 +333,23 @@ class Factions(commands.GroupCog, group_name="fraktion", group_description="Frak
 
         await interaction.response.defer(ephemeral=True, thinking=True)
         guild_log(interaction.guild_id).info(f"FRAKTION | {interaction.user} hat {faction.name} aufgelöst")
+        role = interaction.guild.get_role(faction.role_id or 0)
+        if rolle_loeschen:
+            faction.role_id = None  # sonst steht in der Ankündigung später "@unknown-role"
         result = await self.announce(interaction.guild, faction, interaction.user, f"⚫ Aufgelöst: {clean(faction.name)}",
                                      grund or "Die Fraktion wurde aufgelöst.")
+        role_note = f" Die Rolle {role.mention} bleibt bestehen." if role else ""
+        if role and rolle_loeschen:
+            shared = any(f.role_id == role.id for f in db.get_factions(interaction.guild_id))
+            problem = "eine andere Fraktion benutzt sie noch" if shared else self.role_problem(role)
+            try:
+                if problem is None:
+                    await role.delete(reason=f"Fraktion aufgelöst von {interaction.user}")
+                role_note = f" Die Rolle bleibt: {problem}." if problem else f" Die Rolle **{clean(role.name)}** ist gelöscht."
+            except discord.HTTPException:
+                role_note = f" ⚠️ Die Rolle {role.mention} konnte ich nicht löschen."
         await interaction.followup.send(
-            f"✅ **{clean(faction.name)}** ist aufgelöst. Die Discord-Rolle bleibt bestehen.\n{result}{await self.refresh_list(interaction.guild)}",
+            f"✅ **{clean(faction.name)}** ist aufgelöst.{role_note}\n{result}{await self.refresh_list(interaction.guild)}",
             ephemeral=True)
 
     @app_commands.command(name="liste", description="Zeigt dir den aktuellen Stand aller Fraktionen")

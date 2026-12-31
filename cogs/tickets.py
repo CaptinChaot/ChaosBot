@@ -2,6 +2,7 @@ import discord
 from discord.ext import commands
 from discord import app_commands
 
+from utils import modules
 from utils.logger import logger, guild_log
 from utils.config import config
 from utils.tickets.views import TicketPanelView, TicketChannelView
@@ -85,6 +86,7 @@ class Tickets(commands.Cog):
 
         try:
             synced = await self.bot.tree.sync()
+            await modules.sync(self.bot, interaction.guild_id, force=True)
             await interaction.followup.send(f"✅ {len(synced)} Commands synchronisiert.", ephemeral=True)
         except Exception as e:
             guild_log(interaction.guild_id).exception(f"Sync-Fehler: {e}")

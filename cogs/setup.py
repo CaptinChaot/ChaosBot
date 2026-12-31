@@ -7,17 +7,8 @@ from discord.ext import commands
 from utils.config import config
 from utils.guild_config import get_guild_config, update_setting
 from utils.logger import guild_log
-from utils.permissions import get_user_perm_level, PermLevel
-from utils import channel_access, server_layout
-
-# Auswahl im Command → (section, key) in guild_settings
-TEXT_CHANNELS = {
-    "Willkommen": ("channels", "welcome_channel"),
-    "Mod-Log": ("log_channels", "moderation"),
-    "Bot-Log": ("log_channels", "bot"),
-    "Geburtstage": ("birthday", "channel_id"),
-    "Ticket-Verlauf": ("log_channels", "tickets"),
-}
+from utils import channel_access, modules, server_layout
+from utils.settings_schema import ROLES, TEXT_CHANNELS, may_configure, parse_positions
 
 # /setup ausschalten: alle Werte, die dafür geleert werden
 TURN_OFF = {name: [target] for name, target in TEXT_CHANNELS.items()} | {
@@ -28,18 +19,6 @@ TURN_OFF = {name: [target] for name, target in TEXT_CHANNELS.items()} | {
     "Bewerbungen": [("applications", "channel"), ("applications", "ping_role"), ("applications", "positions")],
     "Fraktionen": [("factions", "announce_channel"), ("factions", "ping_role"), ("factions", "list_channel"), ("factions", "list_message")],
     "Twitch": [("twitch", "username"), ("twitch", "announce_channel"), ("twitch", "announce_role")],
-}
-
-ROLES = {
-    "Owner": "owner",
-    "Co-Owner": "co_owner",
-    "Admin": "admin",
-    "Moderator": "moderator",
-    "Supporter": "supporter",
-    "Mitglied 1": "member_1",
-    "Mitglied 2": "member_2",
-    "Mitglied 3": "member_3",
-    "Mitglied 4": "member_4",
 }
 
 
@@ -126,12 +105,7 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         """Gilt für alle /setup-Befehle. default_permissions allein reicht nicht,
         weil man das in den Servereinstellungen ändern kann."""
-        member = interaction.user
-        if interaction.guild_id == config.guild_id:
-            # Hauptserver: nur Owner. Sonst könnte sich ein Admin selbst zum Bot-Owner machen.
-            allowed = member.id == interaction.guild.owner_id or get_user_perm_level(member) >= PermLevel.OWNER
-        else:
-            allowed = member.guild_permissions.administrator
+        allowed = may_configure(interaction.user)
         if not allowed:
             await interaction.response.send_message("❌ Du darfst den Bot hier nicht einrichten.", ephemeral=True)
         return allowed
@@ -139,6 +113,27 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
     def save(self, interaction: discord.Interaction, section: str, key: str, value):
         update_setting(interaction.guild_id, section, key, value)
         guild_log(interaction.guild_id).info(f"SETUP | {interaction.guild.name} | {interaction.user} | {section}.{key} = {value}")
+
+    async def switch_on(self, interaction: discord.Interaction, key: str):
+        """Wer eine Funktion einrichtet, will sie auch benutzen."""
+        if get_guild_config(interaction.guild_id).modules.get(key) != "1":
+            await modules.set_enabled(self.bot, interaction.guild_id, key, True)
+
+    @app_commands.command(name="modul", description="Schaltet eine Funktion samt ihren Befehlen auf diesem Server an oder aus")
+    @app_commands.describe(modul="Welche Funktion?", an="An oder aus?")
+    @app_commands.choices(modul=[app_commands.Choice(name=m.label, value=key) for key, m in modules.MODULES.items()])
+    async def modul(self, interaction: discord.Interaction, modul: str, an: bool):
+        await interaction.response.defer(ephemeral=True)
+        ok = await modules.set_enabled(self.bot, interaction.guild_id, modul, an)
+        guild_log(interaction.guild_id).info(f"SETUP | {interaction.guild.name} | {interaction.user} | Modul {modul} = {an}")
+        module = modules.MODULES[modul]
+        text = f"✅ **{module.label}** ist {'an' if an else 'aus'}. Befehle: {', '.join(f'`/{name}`' for name in module.commands)}"
+        text += "\nLade Discord einmal neu (am PC Strg + R), damit sich die Befehlsliste ändert."
+        if not an:
+            text += "\nEingestellte Channels und gespeicherte Daten bleiben erhalten."
+        if not ok:
+            text += "\n⚠️ Discord hat die Befehlsliste nicht angenommen. Lade den Bot mit dem Recht „Befehle erstellen“ neu ein."
+        await interaction.followup.send(text, ephemeral=True)
 
     @app_commands.command(name="channel", description="Legt einen Text-Channel fest (abschalten: /setup ausschalten)")
     @app_commands.choices(wofuer=choices(TEXT_CHANNELS))
@@ -222,16 +217,15 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
     async def bewerbungen(self, interaction: discord.Interaction, channel: discord.TextChannel,
                           stellen: str = "Supporter, Moderator, Social Media Team", ping: discord.Role | None = None):
         guild = interaction.guild
-        # dict statt set: entfernt Doppelte, behält aber die Reihenfolge
-        positions = list({p.lower(): p for p in (" ".join(s.split()) for s in stellen.split(",")) if p}.values())
+        positions, position_error = parse_positions(stellen)
         perms = channel.permissions_for(guild.me)
         error = None
         if not (perms.view_channel and perms.send_messages and perms.embed_links and perms.read_message_history):
             error = f"❌ In {channel.mention} fehlen mir Rechte: Kanal ansehen, Nachrichten senden, Links einbetten, Nachrichtenverlauf anzeigen."
         elif channel.permissions_for(guild.default_role).view_channel:
             error = f"❌ {channel.mention} kann jeder sehen. Bewerbungen sind privat, bitte nimm einen Channel nur fürs Team."
-        elif not positions or len(positions) > 10 or any(len(p) > 30 for p in positions):
-            error = "❌ Bitte 1 bis 10 Stellen angeben, jede höchstens 30 Zeichen lang."
+        elif position_error:
+            error = f"❌ {position_error}"
         elif ping and ping.is_default():
             error = "❌ @everyone geht hier nicht."
         if error:
@@ -245,6 +239,7 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
         if ping and not (ping.mentionable or perms.mention_everyone):
             lines.append(f"⚠️ Ich darf {ping.mention} nicht pingen. Erlaube bei der Rolle, dass jeder sie erwähnen darf.")
         await interaction.response.send_message("\n".join(lines), ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+        await self.switch_on(interaction, "bewerbungen")
 
     @app_commands.command(name="fraktionen", description="Channels für Fraktions-Ankündigungen und die Fraktionsliste")
     @app_commands.describe(ankuendigungen="Hier landen neue Fraktionen und Updates",
@@ -279,6 +274,7 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
                  f"Ping bei neuen Fraktionen: {ping.mention if ping else '—'}"]
         if ping and not (ping.mentionable or ankuendigungen.permissions_for(guild.me).mention_everyone):
             lines.append(f"⚠️ Ich darf {ping.mention} nicht pingen. Erlaube bei der Rolle, dass jeder sie erwähnen darf.")
+        await self.switch_on(interaction, "fraktionen")
         cog = self.bot.get_cog("Factions")
         warning = await cog.refresh_list(guild) if cog else ""
         await interaction.followup.send("\n".join(lines) + warning, ephemeral=True)
@@ -366,6 +362,8 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
                 lines = [f"❌ Discord hat abgebrochen: {e}", "Führ den Befehl einfach nochmal aus, ich mache dann da weiter, wo etwas fehlt."]
             finally:
                 self.building.discard(guild.id)
+            if get_guild_config(guild.id).get_id("factions", "announce_channel"):
+                await self.switch_on(inter, "fraktionen")
             lines.append("Kontrolle: `/setup anzeigen`")
             await inter.edit_original_response(content="\n".join(lines))
 
@@ -433,6 +431,8 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
         embed = discord.Embed(title="⚙️ Bot-Einrichtung", color=discord.Color.blurple())
         embed.add_field(name="Funktionen", value="\n".join(channels), inline=False)
         embed.add_field(name="Rollen", value="\n".join(roles), inline=False)
+        embed.add_field(name="Module (`/setup modul`)", inline=False, value="\n".join(
+            f"{'🟢' if modules.is_enabled(interaction.guild_id, key) else '⚫'} {m.label}" for key, m in modules.MODULES.items()))
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
 

@@ -6,7 +6,8 @@ GUILD_SELECTIONS = ("roles", "channels", "log_channels", "rules", "tickets", "tw
 # Dazu kommt Section "automod" (Key "enabled"): Schalter für fremde Server, siehe /setup automod
 # und Section "support" (Keys "waiting_room", "ping_channel"), siehe /setup support,
 # und Section "factions" (Keys "announce_channel", "ping_role", "list_channel", "list_message"), siehe /setup fraktionen,
-# und Section "applications" (Keys "channel", "ping_role", "positions" als JSON-Liste), siehe /setup bewerbungen
+# und Section "applications" (Keys "channel", "ping_role", "positions" als JSON-Liste), siehe /setup bewerbungen,
+# und Section "modules" (Modulname → "1"/"0"), siehe utils/modules.py
 
 class GuildConfig:
     def __init__(self, guild_id: int, data:dict):
@@ -51,6 +52,10 @@ class GuildConfig:
     @property
     def birthday(self) -> dict:
         return self._section("birthday")
+
+    @property
+    def modules(self) -> dict:
+        return self._section("modules")
 
     @property
     def applications(self) -> dict:

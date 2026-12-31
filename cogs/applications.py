@@ -6,6 +6,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from utils import application_db as db
+from utils import modules
 from utils.guild_config import get_guild_config
 from utils.logger import guild_log
 from utils.modals import TextModal, text_field
@@ -120,7 +121,7 @@ class Applications(commands.GroupCog, group_name="bewerbung", group_description=
     async def why_not(self, interaction: discord.Interaction) -> str | None:
         """Grund, warum die Person sich gerade nicht bewerben kann. None = alles gut."""
         guild = interaction.guild
-        if self.target_channel(guild) is None or not get_positions(guild.id):
+        if not modules.is_enabled(guild.id, "bewerbungen") or self.target_channel(guild) is None or not get_positions(guild.id):
             return "❌ Bewerbungen sind hier gerade geschlossen."
         existing = db.get_application(guild.id, interaction.user.id)
         if existing is None:

@@ -18,6 +18,7 @@ from utils.member_log_db import init_member_log_db
 from utils.guild_settings_db import init_guild_settings_db
 from utils.transcript_db import init_transcript_db, init_ticket_numbers
 from utils.left_guilds import init_left_guilds
+from utils import modules
 from utils.faction_db import init_faction_db
 from utils.application_db import init_application_db
 from utils.guild_config import seed_from_config 
@@ -207,17 +208,17 @@ class ChaosBot(commands.Bot):
         if failed_cogs:
             logger.warning(f"⚠️ Cogs mit Fehlern: {', '.join(failed_cogs)}")
             
-        # Commands global registrieren → sie gelten auf allen Servern
+        # Befehle der Module gibt es nur auf Servern, auf denen das Modul an ist (siehe utils/modules.py)
+        modules.collect(self)
+
+        # Alle anderen Commands global registrieren → sie gelten auf allen Servern
         synced = await self.tree.sync()
         logger.info(f"{len(synced)} Slash-Commands global gesynct")
 
-        # Alte server-eigene Commands vom Hauptserver entfernen, sonst stehen dort alle doppelt
-        main_guild = discord.Object(id=config.guild_id)
-        self.tree.clear_commands(guild=main_guild)
-        await self.tree.sync(guild=main_guild)
-
     async def on_guild_join(self, guild: discord.Guild):
         logger.info(f"➕ Neuer Server: {guild.name} ({guild.id}) | {guild.member_count} Mitglieder")
+        # force: Beim Rauswurf löscht Discord die Server-Befehle, auch wenn wir sie noch als angemeldet kennen
+        await modules.sync(self, guild.id, force=True)
 
     async def on_guild_remove(self, guild: discord.Guild):
         # Daten bleiben noch 30 Tage, falls der Bot nur versehentlich gekickt wurde (siehe utils/left_guilds.py)
@@ -238,10 +239,17 @@ async def on_ready():
         thread = threading.Thread(target=start_api, args=(bot,), daemon=True)
         thread.start()
         logger.info("🌐 API-Server gestartet.")
+        await modules.sync_all(bot)
 
 @bot.tree.error
 async def on_app_command_error(interaction: discord.Interaction, error: app_commands.AppCommandError):
     root_error = getattr(error, "original", error)
+    if isinstance(root_error, app_commands.CommandNotFound):
+        # Modul wurde gerade ausgeschaltet, aber das Discord des Users zeigt den Befehl noch an
+        if not interaction.response.is_done():
+            await interaction.response.send_message(
+                "❌ Diese Funktion ist auf diesem Server aus. Lade Discord neu, dann verschwindet der Befehl.", ephemeral=True)
+        return
     if isinstance(root_error, app_commands.CheckFailure):
         if not interaction.response.is_done():
             await interaction.response.send_message("❌ Du hast keine Berechtigung.", ephemeral=True)

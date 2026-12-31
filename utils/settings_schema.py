@@ -111,6 +111,37 @@ def parse_positions(text: str) -> tuple[list[str], str | None]:
     return positions, None
 
 
+# Feld, an dem der Hinweis steht: (gepingte Rolle, Channel, in dem gepingt wird)
+PINGS = {
+    "support.ping_channel": (("roles", "supporter"), ("support", "ping_channel")),
+    "applications.ping_role": (("applications", "ping_role"), ("applications", "channel")),
+    "factions.ping_role": (("factions", "ping_role"), ("factions", "announce_channel")),
+    "twitch.announce_role": (("twitch", "announce_role"), ("twitch", "announce_channel")),
+}
+
+
+def can_ping(role: discord.Role, channel) -> bool:
+    """Ohne dieses Recht steht die Erwähnung zwar da, aber niemand bekommt eine Benachrichtigung."""
+    return role.mentionable or channel.permissions_for(role.guild.me).mention_everyone
+
+
+def ping_hint(name: str) -> str:
+    """name: im Discord-Chat role.mention, im Dashboard @Rollenname"""
+    return f"⚠️ Ich darf {name} nicht pingen. Erlaube bei der Rolle, dass jeder sie erwähnen darf."
+
+
+def _hint(guild: discord.Guild, cfg, f: Field) -> str:
+    if f.id not in PINGS:
+        return ""
+    role_setting, channel_setting = PINGS[f.id]
+    role, channel = guild.get_role(cfg.get_id(*role_setting)), guild.get_channel(cfg.get_id(*channel_setting))
+    if channel is None:
+        return ""
+    if role is None:
+        return "⚠️ Es gibt noch keine Supporter-Rolle, also wird niemand gepingt. Stell sie unten bei „Rollen“ ein." if f.id == "support.ping_channel" else ""
+    return "" if can_ping(role, channel) else ping_hint(f"@{role.name}")
+
+
 # ---------- Lesen ----------
 
 def _value(cfg, f: Field) -> str:
@@ -137,7 +168,7 @@ def export(guild: discord.Guild) -> dict:
         "automod": None if guild.id == config.guild_id else cfg.automod_enabled,
         "automod_invites": cfg.automod_invites,
         "groups": [{"title": g.title, "hint": g.hint, "module": g.module, "fields": [
-            {"id": f.id, "label": f.label, "type": f.type, "value": _value(cfg, f)} for f in g.fields]} for g in GROUPS],
+            {"id": f.id, "label": f.label, "type": f.type, "value": _value(cfg, f), "hint": _hint(guild, cfg, f)} for f in g.fields]} for g in GROUPS],
         "options": {
             "text": by_name(guild.text_channels),
             "voice": by_name(guild.voice_channels),

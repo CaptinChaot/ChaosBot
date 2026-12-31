@@ -146,7 +146,7 @@ class Factions(commands.GroupCog, group_name="fraktion", group_description="Frak
             cfg = get_guild_config(guild.id)
             channel = guild.get_channel(cfg.get_id("factions", "list_channel"))
             if channel is None:
-                return ""
+                return "\nℹ️ Es gibt noch keine automatische Liste → `/setup fraktionen`"
             embeds = build_list(guild)
             message_id = cfg.get_id("factions", "list_message")
             try:
@@ -300,9 +300,12 @@ class Factions(commands.GroupCog, group_name="fraktion", group_description="Frak
             f"✅ **{clean(faction.name)}** ist aufgelöst. Die Discord-Rolle bleibt bestehen.\n{result}{await self.refresh_list(interaction.guild)}",
             ephemeral=True)
 
-    @app_commands.command(name="liste", description="Zeigt alle Fraktionen")
+    @app_commands.command(name="liste", description="Zeigt dir den aktuellen Stand aller Fraktionen")
     async def liste(self, interaction: discord.Interaction):
-        await interaction.response.send_message(embeds=build_list(interaction.guild), ephemeral=True)
+        # Nur eine Momentaufnahme. Die Nachricht im Listen-Channel aktualisiert sich dagegen von selbst.
+        channel_id = get_guild_config(interaction.guild_id).get_id("factions", "list_channel")
+        await interaction.response.send_message(
+            f"Immer aktuell in <#{channel_id}>" if channel_id else None, embeds=build_list(interaction.guild), ephemeral=True)
 
 
 async def setup(bot: commands.Bot):

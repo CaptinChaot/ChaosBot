@@ -143,12 +143,12 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
 
     @app_commands.command(name="fraktionen", description="Channels für Fraktions-Ankündigungen und die Fraktionsliste")
     @app_commands.describe(ankuendigungen="Hier landen neue Fraktionen und Updates",
-                           liste="Hier hält der Bot eine Liste aller Fraktionen aktuell (optional)",
+                           liste="Hier hält der Bot eine Liste aller Fraktionen automatisch aktuell",
                            ping="Wird bei NEUEN Fraktionen gepingt (optional)")
     async def fraktionen(self, interaction: discord.Interaction, ankuendigungen: discord.TextChannel,
-                         liste: discord.TextChannel | None = None, ping: discord.Role | None = None):
+                         liste: discord.TextChannel, ping: discord.Role | None = None):
         guild = interaction.guild
-        for channel in filter(None, (ankuendigungen, liste)):
+        for channel in (ankuendigungen, liste):
             perms = channel.permissions_for(guild.me)
             if not (perms.view_channel and perms.send_messages and perms.embed_links and perms.attach_files):
                 await interaction.response.send_message(
@@ -164,13 +164,13 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
             return
 
         await interaction.response.defer(ephemeral=True)
-        if get_guild_config(guild.id).get_id("factions", "list_channel") != (liste.id if liste else 0):
+        if get_guild_config(guild.id).get_id("factions", "list_channel") != liste.id:
             self.save(interaction, "factions", "list_message", None)  # anderer Channel → dort neue Nachricht
         self.save(interaction, "factions", "announce_channel", ankuendigungen.id)
-        self.save(interaction, "factions", "list_channel", liste.id if liste else None)
+        self.save(interaction, "factions", "list_channel", liste.id)
         self.save(interaction, "factions", "ping_role", ping.id if ping else None)
 
-        lines = [f"✅ Ankündigungen: {ankuendigungen.mention}", f"Liste: {liste.mention if liste else '—'}",
+        lines = [f"✅ Ankündigungen: {ankuendigungen.mention}", f"Liste: {liste.mention} (aktualisiert sich von selbst)",
                  f"Ping bei neuen Fraktionen: {ping.mention if ping else '—'}"]
         if ping and not (ping.mentionable or ankuendigungen.permissions_for(guild.me).mention_everyone):
             lines.append(f"⚠️ Ich darf {ping.mention} nicht pingen. Erlaube bei der Rolle, dass jeder sie erwähnen darf.")

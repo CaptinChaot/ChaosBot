@@ -213,12 +213,15 @@ class Applications(commands.GroupCog, group_name="bewerbung", group_description=
             await interaction.response.send_message("❌ Bewerbungen sind noch nicht eingerichtet → `/setup bewerbungen`", ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
+        await self.send_panel(interaction.channel)
+        await interaction.followup.send("✅ Panel ist da.", ephemeral=True)
+
+    async def send_panel(self, channel: discord.abc.Messageable):
         embed = discord.Embed(
             title="📝 Werde Teil vom Team!", color=discord.Color.blurple(),
             description="Du hast Lust mitzuhelfen? Klick auf den Knopf, wähl deine Stelle und füll das Formular aus.\n\n"
                         "Die Antwort bekommst du per DM. Bitte bewirb dich nur einmal und hab etwas Geduld.")
-        await interaction.channel.send(embed=embed, view=OpenButton(self))
-        await interaction.followup.send("✅ Panel ist da.", ephemeral=True)
+        await channel.send(embed=embed, view=OpenButton(self))
 
 
 async def setup(bot: commands.Bot):

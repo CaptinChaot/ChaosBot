@@ -8,6 +8,7 @@ from utils.config import config
 from utils.guild_config import get_guild_config, update_setting
 from utils.logger import guild_log
 from utils.permissions import get_user_perm_level, PermLevel
+from utils import server_layout
 
 # Auswahl im Command → (section, key) in guild_settings
 TEXT_CHANNELS = {
@@ -46,10 +47,28 @@ def choices(names) -> list[app_commands.Choice[str]]:
     return [app_commands.Choice(name=name, value=name) for name in names]
 
 
+class BuildConfirm(discord.ui.View):
+    def __init__(self, start):
+        super().__init__(timeout=600)
+        self.start = start
+
+    @discord.ui.button(label="Ja, aufbauen", emoji="🏗️", style=discord.ButtonStyle.success)
+    async def yes(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.stop()
+        await interaction.response.edit_message(content="🏗️ Ich baue, das dauert ungefähr eine Minute …", embed=None, view=None)
+        await self.start(interaction)
+
+    @discord.ui.button(label="Abbrechen", style=discord.ButtonStyle.secondary)
+    async def no(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.stop()
+        await interaction.response.edit_message(content="Abgebrochen, es wurde nichts angelegt.", embed=None, view=None)
+
+
 @app_commands.default_permissions(administrator=True)
 class Setup(commands.GroupCog, group_name="setup", group_description="Richtet den Bot auf diesem Server ein"):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
+        self.building: set[int] = set()  # Server, auf denen gerade gebaut wird
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         """Gilt für alle /setup-Befehle. default_permissions allein reicht nicht,
@@ -266,6 +285,35 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
         await interaction.response.send_message(
             f"✅ AutoMod ist {'an. Verwarnungen führen automatisch zu Timeout, Kick und Bann.' if an else 'aus.'}",
             ephemeral=True)
+
+    @app_commands.command(name="serveraufbau", description="Legt Rollen und Channels für einen RP-Server an und richtet alles ein")
+    async def serveraufbau(self, interaction: discord.Interaction):
+        guild = interaction.guild
+        if missing := server_layout.missing_permissions(guild):
+            await interaction.response.send_message(f"❌ Dafür fehlen mir auf dem Server diese Rechte: `{', '.join(missing)}`", ephemeral=True)
+            return
+        embed = server_layout.preview(guild)
+        if embed is None:
+            await interaction.response.send_message("✅ Es ist schon alles da, ich muss nichts anlegen.", ephemeral=True)
+            return
+
+        async def start(inter: discord.Interaction):
+            if guild.id in self.building:
+                await inter.edit_original_response(content="⏳ Hier wird gerade schon gebaut.")
+                return
+            self.building.add(guild.id)
+            try:
+                lines = await server_layout.build(
+                    self.bot, guild, lambda section, key, value: self.save(inter, section, key, value), inter.user)
+            except discord.HTTPException as e:
+                guild_log(guild.id).error(f"SETUP | Serveraufbau abgebrochen: {e}")
+                lines = [f"❌ Discord hat abgebrochen: {e}", "Führ den Befehl einfach nochmal aus, ich mache dann da weiter, wo etwas fehlt."]
+            finally:
+                self.building.discard(guild.id)
+            lines.append("Kontrolle: `/setup anzeigen`")
+            await inter.edit_original_response(content="\n".join(lines))
+
+        await interaction.response.send_message(embed=embed, view=BuildConfirm(start), ephemeral=True)
 
     @app_commands.command(name="anzeigen", description="Zeigt, was auf diesem Server eingerichtet ist")
     async def anzeigen(self, interaction: discord.Interaction):

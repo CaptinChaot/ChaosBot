@@ -12,6 +12,11 @@ class PermLevel(IntEnum):
     CO_OWNER = 35
     OWNER = 40
 
+# Rollen mit solchen Rechten vergibt der Bot nie automatisch (Fraktionen, Bürger-Rolle), sonst bekäme jemand versehentlich Mod-Rechte
+RISKY = discord.Permissions.elevated() | discord.Permissions(
+    moderate_members=True, manage_nicknames=True, manage_events=True, mention_everyone=True,
+    mute_members=True, deafen_members=True, move_members=True, view_audit_log=True)
+
 # Rollen-Key (wie in config.yaml / guild_settings) → Level
 ROLE_KEY_TO_LEVEL = {
     "member_1": PermLevel.MEMBER,

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 DB_PATH = Path("data/factions.db")
-COLUMNS = "id, guild_id, name, description, leader_id, role_id"
+COLUMNS = "id, guild_id, name, description, leader_id, role_id, category_id"
 
 
 @dataclass
@@ -14,6 +14,7 @@ class Faction:
     description: str
     leader_id: int
     role_id: int | None
+    category_id: int | None = None  # Kategorie mit den eigenen Kanälen
 
 
 def get_connection():
@@ -36,6 +37,9 @@ def init_faction_db():
                 UNIQUE (guild_id, name)
             )
         """)
+        # Spalte kam später dazu → bei bestehenden Datenbanken nachrüsten
+        if "category_id" not in {row[1] for row in conn.execute("PRAGMA table_info(factions)")}:
+            conn.execute("ALTER TABLE factions ADD COLUMN category_id INTEGER")
 
 
 def add_faction(guild_id: int, name: str, description: str, leader_id: int, role_id: int | None) -> Faction | None:
@@ -63,8 +67,9 @@ def update_faction(faction: Faction) -> bool:
     try:
         with get_connection() as conn:
             conn.execute(
-                "UPDATE factions SET name = ?, description = ?, leader_id = ?, role_id = ? WHERE id = ? AND guild_id = ?",
-                (faction.name, faction.description, faction.leader_id, faction.role_id, faction.id, faction.guild_id)
+                "UPDATE factions SET name = ?, description = ?, leader_id = ?, role_id = ?, category_id = ? WHERE id = ? AND guild_id = ?",
+                (faction.name, faction.description, faction.leader_id, faction.role_id, faction.category_id,
+                 faction.id, faction.guild_id)
             )
             return True
     except sqlite3.IntegrityError:

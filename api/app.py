@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse, FileResponse
 from starlette.middleware.sessions import SessionMiddleware
 
+from utils import modules, settings_schema
 from utils.auth import role_at_least
 from utils.config import config
 from utils.guild_config import get_guild_config, get_log_channel_id
@@ -421,6 +422,41 @@ def create_api(bot):
     async def logs(access: Access = Depends(need("support"))):
         return {"logs": read_last_log_lines(50, access.guild.id)}
 
+    # ──────────────────────────────────────────────
+    # Einstellungen (gleiche Regeln wie /setup)
+    # ──────────────────────────────────────────────
+
+    def can_configure(access: Access) -> bool:
+        member = access.guild.get_member(int(access.user["id"]))
+        return member is not None and settings_schema.may_configure(member)
+
+    @app.get("/api/settings")
+    async def settings(access: Access = Depends(need("admin"))):
+        return {**settings_schema.export(access.guild), "can_edit": can_configure(access)}
+
+    @app.post("/api/settings")
+    async def save_settings(data: dict, guild: str, access: Access = Depends(current_access)):
+        # guild ist Pflicht (wie bei Mod-Aktionen), damit nie der falsche Server geändert wird
+        if not can_configure(access):
+            raise HTTPException(status_code=403, detail="Auf diesem Server darfst du nichts einstellen")
+        changes, module_states, automod = data.get("changes") or {}, data.get("modules") or {}, data.get("automod")
+        if (not isinstance(changes, dict) or not isinstance(module_states, dict)
+                or any(key not in modules.MODULES or not isinstance(on, bool) for key, on in module_states.items())
+                or not (automod is None or isinstance(automod, bool))
+                or (automod is not None and access.guild.id == config.guild_id)):
+            return {"ok": False, "message": "Ungültige Eingabe", "errors": {}}
+
+        values, errors = settings_schema.validate(access.guild, changes)
+        if errors:
+            return {"ok": False, "message": "Bitte die markierten Felder prüfen. Es wurde nichts gespeichert.", "errors": errors}
+        member = access.guild.get_member(int(access.user["id"]))
+        try:
+            await on_bot(settings_schema.save(bot, access.guild, member, values, module_states, automod), timeout=30)
+        except Exception as e:
+            guild_log(access.guild.id).exception(f"Dashboard-Einstellungen: {e}")
+            return {"ok": False, "message": "Beim Speichern ist etwas schiefgegangen. Lade die Seite neu.", "errors": {}}
+        return {"ok": True, "message": "Gespeichert", "errors": {}}
+
     @app.post("/api/mod/action")
     async def mod_action(data: dict, access: Access = Depends(need_moderator)):
         from datetime import timedelta
@@ -539,11 +575,5 @@ def create_api(bot):
     @app.get("/api/dev/logs", dependencies=[Depends(need_bot_dev)])
     async def dev_logs():
         return {"logs": read_last_log_lines(100)}
-
-    @app.post("/api/dev/bot", dependencies=[Depends(need_bot_dev)])
-    async def dev_bot_control(data: dict):
-        # Hinweis: Im Container gibt es kein Docker → das hier kann (absichtlich) nicht funktionieren.
-        # NICHT mit einem docker.sock-Mount "reparieren" – das wäre Root-Zugriff auf den Server per Webseite.
-        return {"ok": False, "message": "Bot-Steuerung übers Dashboard ist deaktiviert (bitte per SSH)."}
 
     return app

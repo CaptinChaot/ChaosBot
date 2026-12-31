@@ -7,17 +7,8 @@ from discord.ext import commands
 from utils.config import config
 from utils.guild_config import get_guild_config, update_setting
 from utils.logger import guild_log
-from utils.permissions import get_user_perm_level, PermLevel
 from utils import channel_access, modules, server_layout
-
-# Auswahl im Command → (section, key) in guild_settings
-TEXT_CHANNELS = {
-    "Willkommen": ("channels", "welcome_channel"),
-    "Mod-Log": ("log_channels", "moderation"),
-    "Bot-Log": ("log_channels", "bot"),
-    "Geburtstage": ("birthday", "channel_id"),
-    "Ticket-Verlauf": ("log_channels", "tickets"),
-}
+from utils.settings_schema import ROLES, TEXT_CHANNELS, may_configure, parse_positions
 
 # /setup ausschalten: alle Werte, die dafür geleert werden
 TURN_OFF = {name: [target] for name, target in TEXT_CHANNELS.items()} | {
@@ -28,18 +19,6 @@ TURN_OFF = {name: [target] for name, target in TEXT_CHANNELS.items()} | {
     "Bewerbungen": [("applications", "channel"), ("applications", "ping_role"), ("applications", "positions")],
     "Fraktionen": [("factions", "announce_channel"), ("factions", "ping_role"), ("factions", "list_channel"), ("factions", "list_message")],
     "Twitch": [("twitch", "username"), ("twitch", "announce_channel"), ("twitch", "announce_role")],
-}
-
-ROLES = {
-    "Owner": "owner",
-    "Co-Owner": "co_owner",
-    "Admin": "admin",
-    "Moderator": "moderator",
-    "Supporter": "supporter",
-    "Mitglied 1": "member_1",
-    "Mitglied 2": "member_2",
-    "Mitglied 3": "member_3",
-    "Mitglied 4": "member_4",
 }
 
 
@@ -126,12 +105,7 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         """Gilt für alle /setup-Befehle. default_permissions allein reicht nicht,
         weil man das in den Servereinstellungen ändern kann."""
-        member = interaction.user
-        if interaction.guild_id == config.guild_id:
-            # Hauptserver: nur Owner. Sonst könnte sich ein Admin selbst zum Bot-Owner machen.
-            allowed = member.id == interaction.guild.owner_id or get_user_perm_level(member) >= PermLevel.OWNER
-        else:
-            allowed = member.guild_permissions.administrator
+        allowed = may_configure(interaction.user)
         if not allowed:
             await interaction.response.send_message("❌ Du darfst den Bot hier nicht einrichten.", ephemeral=True)
         return allowed
@@ -243,16 +217,15 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
     async def bewerbungen(self, interaction: discord.Interaction, channel: discord.TextChannel,
                           stellen: str = "Supporter, Moderator, Social Media Team", ping: discord.Role | None = None):
         guild = interaction.guild
-        # dict statt set: entfernt Doppelte, behält aber die Reihenfolge
-        positions = list({p.lower(): p for p in (" ".join(s.split()) for s in stellen.split(",")) if p}.values())
+        positions, position_error = parse_positions(stellen)
         perms = channel.permissions_for(guild.me)
         error = None
         if not (perms.view_channel and perms.send_messages and perms.embed_links and perms.read_message_history):
             error = f"❌ In {channel.mention} fehlen mir Rechte: Kanal ansehen, Nachrichten senden, Links einbetten, Nachrichtenverlauf anzeigen."
         elif channel.permissions_for(guild.default_role).view_channel:
             error = f"❌ {channel.mention} kann jeder sehen. Bewerbungen sind privat, bitte nimm einen Channel nur fürs Team."
-        elif not positions or len(positions) > 10 or any(len(p) > 30 for p in positions):
-            error = "❌ Bitte 1 bis 10 Stellen angeben, jede höchstens 30 Zeichen lang."
+        elif position_error:
+            error = f"❌ {position_error}"
         elif ping and ping.is_default():
             error = "❌ @everyone geht hier nicht."
         if error:

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/web/assets/layout.css">
   <script src="/web/assets/guilds.js"></script>
   <script src="/web/assets/menu.js"></script>
+  <script src="/web/assets/settings.js"></script>
 
   <style>
     .hud-bg {
@@ -104,7 +105,7 @@
         👥 Users
       </button>
       <button onclick="showSection('settings')" class="nav-btn px-3 py-2 rounded-lg bg-chaosPanel border border-gray-800 hover:border-chaosRed/60 hover:shadow-glowSoft transition text-left">
-        ⚙️ Settings
+        ⚙️ Einstellungen
       </button>
       <!-- Nur für dev/owner sichtbar -->
       <button id="devBotBtn" onclick="window.location.href='/dev'" class="nav-btn hidden px-3 py-2 rounded-lg bg-purple-900/30 border border-purple-700/60 hover:shadow-glowSoft transition text-left text-purple-300">
@@ -231,36 +232,7 @@
     </section>
 
     <!-- SECTION: Settings -->
-    <section id="sec-settings" class="hidden">
-      <div class="bg-chaosPanel border border-gray-800 rounded-xl p-6 corner-brackets">
-        <h3 class="text-white mb-4">Bot Settings</h3>
-        <p class="text-xs text-gray-500">Coming soon — Bot-Einstellungen werden hier konfigurierbar sein.</p>
-      </div>
-    </section>
-
-    <!-- SECTION: Dev Bot -->
-    <section id="sec-devbot" class="hidden">
-      <div class="bg-purple-900/10 border border-purple-700/40 rounded-xl p-6 corner-brackets">
-        <h3 class="text-purple-300 mb-2">🛠️ Dev Bot Control</h3>
-        <p class="text-xs text-gray-500 mb-4">Nur für Dev & Owner sichtbar.</p>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-          <div class="bg-black/40 border border-gray-800 rounded-xl p-4">
-            <p class="text-gray-400 text-xs">Dev Bot Status</p>
-            <div class="flex items-center gap-2 mt-2">
-              <span class="w-3 h-3 rounded-full bg-purple-400"></span>
-              <span class="text-purple-300 font-bold">RUNNING</span>
-            </div>
-          </div>
-          <div class="bg-black/40 border border-gray-800 rounded-xl p-4">
-            <p class="text-gray-400 text-xs mb-2">Actions</p>
-            <div class="flex gap-2">
-              <button class="px-3 py-1 rounded-lg border border-purple-700/60 text-purple-300 hover:bg-purple-900/40 transition text-xs">Restart</button>
-              <button class="px-3 py-1 rounded-lg border border-gray-700 text-gray-400 hover:border-chaosRed/60 transition text-xs">Logs</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
+    <section id="sec-settings" class="hidden"><!-- baut settings.js --></section>
 
   </main>
 
@@ -276,8 +248,7 @@ function showSection(name) {
     dashboard: "Dashboard",
     modactions: "Mod Actions",
     users: "Users",
-    settings: "Settings",
-    devbot: "Dev Bot Control"
+    settings: "Einstellungen"
   };
   document.getElementById("sectionTitle").textContent = titles[name] || name;
 
@@ -451,7 +422,6 @@ document.getElementById("btnSync").addEventListener("click", () => {
   await loadLogs();
 })();
 
-  // Fake log stream
 async function loadLogs() {
   try {
     const res = await fetch(API_BASE + "/api/logs", { credentials: "include" });

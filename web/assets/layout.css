@@ -105,3 +105,48 @@
 @media (prefers-reduced-motion: reduce) {
   body > aside.fixed { transition: none; }
 }
+
+/* ---------- Einstellungen (settings.js) ---------- */
+.set-list { display: grid; gap: 1.25rem; padding-bottom: 5.5rem; }
+.set-card { background: #090909; border: 1px solid #1f2937; border-radius: 0.75rem; padding: 1.25rem; min-width: 0; }
+.set-off { opacity: 0.5; }
+.set-title { color: #fff; font-weight: 600; }
+.set-hint { display: block; color: #9ca3af; font-size: 0.75rem; line-height: 1.5; margin-top: 0.25rem; }
+.set-note { border: 1px solid #854d0e; color: #fde047; border-radius: 0.75rem; padding: 0.75rem 1rem; font-size: 0.8rem; }
+.set-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; margin-top: 1rem; }
+.set-field { min-width: 0; }
+.set-label { display: block; color: #d1d5db; font-size: 0.8rem; margin-bottom: 0.4rem; }
+.set-input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  background: #000;
+  color: #e5e7eb;
+  border: 1px solid #374151;
+  border-radius: 0.6rem;
+  font-size: 0.875rem;
+}
+.set-input:disabled { opacity: 0.6; }
+.set-input:focus-visible, .set-button:focus-visible, .set-toggle input:focus-visible + .set-switch { outline: 2px solid #ff1a1a; outline-offset: 2px; }
+.set-error { color: #f87171; font-size: 0.75rem; margin-top: 0.35rem; }
+.set-error:empty { display: none; }
+
+.set-toggle { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.85rem 0; border-top: 1px solid #1f2937; cursor: pointer; }
+.set-title + .set-hint + .set-toggle { margin-top: 1rem; }
+.set-toggle-name { display: block; color: #e5e7eb; font-size: 0.875rem; }
+.set-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.set-switch { flex: none; width: 2.75rem; height: 1.5rem; border-radius: 1rem; background: #374151; position: relative; transition: background 0.15s; }
+.set-switch::after { content: ""; position: absolute; top: 0.2rem; left: 0.2rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.set-toggle input:checked + .set-switch { background: #16a34a; }
+.set-toggle input:checked + .set-switch::after { transform: translateX(1.25rem); }
+.set-toggle input:disabled + .set-switch { opacity: 0.5; }
+
+.set-bar { display: none; position: sticky; bottom: 1rem; align-items: center; gap: 0.6rem; padding: 0.75rem 1rem; background: #111; border: 1px solid #ff1a1a; border-radius: 0.75rem; }
+.set-bar-open { display: flex; }
+.set-state { flex: 1; min-width: 0; font-size: 0.8rem; color: #e5e7eb; }
+.set-good { color: #4ade80; }
+.set-bad { color: #f87171; }
+.set-button { min-height: 2.75rem; padding: 0 1rem; border: 1px solid #374151; border-radius: 0.6rem; font-size: 0.8rem; color: #e5e7eb; }
+.set-primary { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+.set-button:disabled { opacity: 0.5; }
+@media (max-width: 900px) { .set-input { font-size: 1rem; } } /* unter 16px zoomt das iPhone beim Antippen rein */

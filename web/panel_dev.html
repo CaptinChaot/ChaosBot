@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/web/assets/layout.css">
   <script src="/web/assets/guilds.js"></script>
   <script src="/web/assets/menu.js"></script>
+  <script src="/web/assets/settings.js"></script>
 
   <style>
     .hud-bg {
@@ -90,16 +91,9 @@
       <button onclick="showSection('overview')" class="nav-btn px-3 py-2 rounded-lg bg-chaosPanel border border-purple-700/60 shadow-glowPurple text-left text-purple-300">
         🛠️ Dev Overview
       </button>
-      <button onclick="showSection('devbot')" class="nav-btn px-3 py-2 rounded-lg bg-chaosPanel border border-gray-800 hover:border-purple-700/60 transition text-left">
-        🤖 Dev Bot Control
-      </button>
       <button onclick="showSection('logs')" class="nav-btn px-3 py-2 rounded-lg bg-chaosPanel border border-gray-800 hover:border-purple-700/60 transition text-left">
         📋 Live Logs
       </button>
-      <button onclick="showSection('commands')" class="nav-btn px-3 py-2 rounded-lg bg-chaosPanel border border-gray-800 hover:border-purple-700/60 transition text-left">
-        ⚡ Bot Commands
-      </button>
-
       <!-- Trennlinie -->
       <div class="border-t border-gray-800 my-1"></div>
       <p class="text-xs text-gray-600 px-1">Admin Zugriff</p>
@@ -111,7 +105,7 @@
         👥 Users
       </button>
       <button onclick="showSection('settings')" class="nav-btn px-3 py-2 rounded-lg bg-chaosPanel border border-gray-800 hover:border-chaosRed/60 transition text-left">
-        ⚙️ Settings
+        ⚙️ Einstellungen
       </button>
     </nav>
 
@@ -172,34 +166,6 @@
       </div>
     </section>
 
-    <!-- SECTION: Dev Bot Control -->
-    <section id="sec-devbot" class="hidden space-y-6">
-      <div class="bg-chaosPanel border border-purple-900/30 rounded-xl p-6 corner-brackets">
-        <h3 class="text-purple-300 text-lg font-semibold mb-1">🤖 Dev Bot Control</h3>
-        <p class="text-xs text-gray-500 mb-6">Start, Stop oder Restart des Dev Bots.</p>
-
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <button onclick="devBotAction('start')"
-            class="px-4 py-3 rounded-xl border border-green-700/60 text-green-300 hover:bg-green-900/30 transition">
-            ▶ Start
-          </button>
-          <button onclick="devBotAction('restart')"
-            class="px-4 py-3 rounded-xl border border-purple-700/60 text-purple-300 hover:bg-purple-900/30 transition">
-            🔄 Restart
-          </button>
-          <button onclick="devBotAction('stop')"
-            class="px-4 py-3 rounded-xl border border-chaosRed/60 text-chaosRed hover:bg-red-900/20 transition">
-            ■ Stop
-          </button>
-        </div>
-
-        <div class="mt-4 text-xs" id="devBotState">
-          <span class="text-gray-500">Status: </span>
-          <span class="text-gray-400" id="devBotMsg">idle</span>
-        </div>
-      </div>
-    </section>
-
     <!-- SECTION: Live Logs -->
     <section id="sec-logs" class="hidden">
       <div class="bg-chaosPanel border border-purple-900/30 rounded-xl p-6 corner-brackets">
@@ -213,27 +179,6 @@
           </div>
         </div>
         <div id="logBox" class="h-[500px] overflow-y-auto text-sm space-y-2 font-mono"></div>
-      </div>
-    </section>
-
-    <!-- SECTION: Bot Commands -->
-    <section id="sec-commands" class="hidden">
-      <div class="bg-chaosPanel border border-purple-900/30 rounded-xl p-6 corner-brackets">
-        <h3 class="text-purple-300 mb-4">⚡ Bot Commands Tester</h3>
-        <p class="text-xs text-gray-500 mb-4">Simuliere Bot-Befehle direkt aus dem Panel.</p>
-
-        <div class="flex gap-3 mb-4">
-          <input id="cmdInput" type="text" placeholder="/ping, /warn @user reason, ..."
-            class="flex-1 bg-black/50 border border-gray-800 rounded-xl px-4 py-2 text-sm text-gray-200 focus:outline-none focus:border-purple-700/60" />
-          <button onclick="sendCommand()"
-            class="px-5 py-2 rounded-xl border border-purple-700/60 text-purple-300 hover:bg-purple-900/30 transition">
-            Send
-          </button>
-        </div>
-
-        <div id="cmdOutput" class="h-64 overflow-y-auto space-y-2 text-sm font-mono">
-          <div class="text-gray-600 text-xs">// Command Output erscheint hier...</div>
-        </div>
       </div>
     </section>
 
@@ -283,12 +228,7 @@
     </section>
 
     <!-- SECTION: Settings -->
-    <section id="sec-settings" class="hidden">
-      <div class="bg-chaosPanel border border-gray-800 rounded-xl p-6 corner-brackets">
-        <h3 class="text-white mb-4">Bot Settings</h3>
-        <p class="text-xs text-gray-500">Coming soon.</p>
-      </div>
-    </section>
+    <section id="sec-settings" class="hidden"><!-- baut settings.js --></section>
 
   </main>
 
@@ -300,12 +240,10 @@ function showSection(name) {
   document.getElementById("sec-" + name).classList.remove("hidden");
   const titles = {
     overview: "Dev Overview",
-    devbot: "Dev Bot Control",
     logs: "Live Logs",
-    commands: "Bot Commands",
     modactions: "Mod Actions",
     users: "Users",
-    settings: "Settings"
+    settings: "Einstellungen"
   };
   document.getElementById("sectionTitle").textContent = titles[name] || name;
   document.querySelectorAll(".nav-btn").forEach(b => {
@@ -410,38 +348,6 @@ async function loadLogs() {
       logBox.appendChild(el);
     });
   } catch (e) { console.error(e); }
-}
-
-async function devBotAction(action) {
-  const msg = document.getElementById("devBotMsg");
-  msg.className = "text-gray-300";
-  msg.textContent = "Sending...";
-  try {
-    const res = await fetch(API_BASE + "/api/dev/bot", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action }),
-      credentials: "include"
-    });
-    const data = await res.json();
-    msg.className = data.ok ? "text-green-400" : "text-chaosRed";
-    msg.textContent = data.message;
-  } catch (e) {
-    msg.className = "text-chaosRed";
-    msg.textContent = "Fehler beim Senden";
-  }
-}
-
-function sendCommand() {
-  const input = document.getElementById("cmdInput");
-  const output = document.getElementById("cmdOutput");
-  const cmd = input.value.trim();
-  if (!cmd) return;
-  const el = document.createElement("div");
-  el.className = "text-purple-300";
-  el.textContent = `> ${cmd} — (Command Tester coming soon)`;
-  output.prepend(el);
-  input.value = "";
 }
 
 document.querySelectorAll("[data-action]").forEach(btn => {

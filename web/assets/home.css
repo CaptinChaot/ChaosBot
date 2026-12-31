@@ -1,0 +1,87 @@
+/* Startseite. Schriften liegen auf dem eigenen Server (web/assets/fonts), damit keine Besucherdaten an Google gehen. */
+@font-face { font-family: "Bowlby One"; src: url("fonts/bowlby-one.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Rubik"; src: url("fonts/rubik.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }
+
+:root {
+  color-scheme: dark;
+  --night: #170002;     /* Hintergrund, aus dem Logo */
+  --deep: #2b0004;
+  --red: #e60012;
+  --white: #fff;
+  --soft: #e9c9cb;      /* Fließtext */
+  --visor: #4fd8ee;     /* Augen vom Roboter, nur für Auswahl und Fokus */
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--night); color: var(--soft); font: 1.0625rem/1.6 "Rubik", system-ui, sans-serif; }
+h1, h2 { font-family: "Bowlby One", "Arial Black", sans-serif; font-weight: 400; color: var(--white); line-height: 1.08; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2.1rem, 4.6vw, 3.6rem); }
+h2 { font-size: clamp(1.6rem, 3vw, 2.3rem); }
+h3 { color: var(--white); font-size: 1rem; font-weight: 600; margin: 2rem 0 0.6rem; }
+p { max-width: 34rem; margin: 1rem 0 0; }
+a { color: var(--white); }
+code { font: 600 0.92em ui-monospace, Consolas, monospace; color: var(--white); background: #4a0a10; padding: 0.1em 0.4em; border-radius: 4px; }
+.small { font-size: 0.9rem; }
+:focus-visible { outline: 3px solid var(--visor); outline-offset: 3px; }
+
+.top, .hero, .build, .features, .start, footer { max-width: 72rem; margin: 0 auto; padding-inline: 1.5rem; }
+.top { display: flex; justify-content: space-between; align-items: center; padding-block: 1rem; }
+.brand { font-family: "Bowlby One", "Arial Black", sans-serif; text-decoration: none; font-size: 1.15rem; }
+.top-link { padding: 0.6rem 0; }
+
+.hero { display: grid; grid-template-columns: 1.05fr 1fr; align-items: center; gap: 1rem; padding-block: 1rem 2.5rem; }
+/* Ränder vom Logo-Bild weich in den Hintergrund auslaufen lassen */
+.hero-art {
+  --fade: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent), linear-gradient(transparent, #000 8%, #000 91%, transparent);
+  width: 100%; height: auto;
+  -webkit-mask: var(--fade); -webkit-mask-composite: source-in;
+  mask: var(--fade); mask-composite: intersect;
+}
+.actions { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 1.8rem; }
+.button { display: inline-block; padding: 0.85rem 1.5rem; background: var(--red); color: var(--white); font-weight: 700; text-decoration: none; border: 2px solid var(--red); border-radius: 6px; }
+.button:hover { background: #b8000e; }
+.plain { background: none; border-color: #7d2a31; }
+.plain:hover { background: var(--deep); }
+
+/* Rot-weiße Streifen wie in der Schrift vom Logo */
+.tape { height: 18px; background: repeating-linear-gradient(-45deg, var(--red) 0 26px, var(--white) 26px 52px); }
+
+.build { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: start; padding-block: 4.5rem; }
+.build[hidden] { display: none; }
+.picker { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.5rem; }
+.picker button { font: inherit; font-weight: 600; min-height: 2.9rem; padding: 0 1.1rem; color: var(--white); background: none; border: 2px solid #7d2a31; border-radius: 6px; cursor: pointer; }
+.picker button[aria-pressed="true"] { background: var(--visor); border-color: var(--visor); color: #00252c; }
+.roles { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem 1.2rem; color: var(--white); }
+.roles li::before { content: ""; display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--role); margin-right: 0.5rem; }
+
+/* Nachgebaute Channel-Liste */
+.server { background: #0c0001; border-radius: 10px; padding: 1.1rem 1.25rem 1.5rem; height: 34rem; overflow-y: auto; scrollbar-color: #7d2a31 transparent; }
+.server h4 { margin: 1.2rem 0 0.3rem; color: var(--white); font-size: 0.9rem; font-weight: 600; }
+.server h4:first-child { margin-top: 0; }
+.server ul { list-style: none; margin: 0; padding: 0 0 0 0.4rem; }
+.server li { display: flex; align-items: center; gap: 0.6rem; padding: 0.16rem 0; color: #d9b4b7; overflow-wrap: anywhere; }
+.server li > span:first-child { width: 1.3rem; text-align: center; flex: none; }
+.server .lock { margin-left: auto; font-size: 0.8rem; color: #b98a8e; white-space: nowrap; }
+
+.features { padding-block: 1rem 4.5rem; }
+.features dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 3rem; margin: 1.5rem 0 0; }
+.features dl > div { padding: 1.3rem 0; border-top: 2px solid #4a0a10; }
+.features dt { color: var(--white); font-weight: 700; font-size: 1.15rem; }
+.features dd { margin: 0.3rem 0 0; max-width: 32rem; }
+
+.start { padding-block: 0 5rem; }
+.start ol { margin: 1.5rem 0 2rem; padding-left: 1.4rem; max-width: 40rem; }
+.start li { padding: 0.5rem 0 0.5rem 0.4rem; }
+.start li::marker { color: var(--white); font-weight: 700; }
+.start strong { display: block; color: var(--white); }
+
+footer { display: flex; flex-wrap: wrap; gap: 0.5rem 1.8rem; padding-block: 1.5rem 2.5rem; border-top: 2px solid #4a0a10; font-size: 0.95rem; }
+footer a { padding: 0.4rem 0; }
+
+@media (max-width: 800px) {
+  .hero, .build, .features dl { grid-template-columns: 1fr; }
+  .hero-art { order: -1; max-width: 21rem; margin: -1rem auto -0.5rem; }
+  .build { gap: 2rem; padding-block: 3rem; }
+  .server { height: 26rem; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

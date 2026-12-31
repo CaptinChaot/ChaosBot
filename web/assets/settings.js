@@ -163,7 +163,7 @@
     const mods = card("Module", "Ausgeschaltete Module und ihre Befehle sind auf deinem Server komplett weg. Gespeichertes bleibt erhalten.");
     data.modules.forEach(m => mods.append(buildToggle(m.key, m.label, m.commands.join(", "), m.on, data.can_edit)));
     if (data.automod !== null) {
-      mods.append(buildToggle("automod", "AutoMod", "Löscht Spam, Beleidigungen und fremde Einladungen.", data.automod, data.can_edit));
+      mods.append(buildToggle("automod", "AutoMod", "Löscht Spam, Beleidigungen und Nachrichten in GROSSBUCHSTABEN.", data.automod, data.can_edit));
     }
     cards.push(mods);
 

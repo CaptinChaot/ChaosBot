@@ -15,6 +15,7 @@ from utils.auth import role_at_least
 from utils.config import config
 from utils.guild_config import get_guild_config, get_log_channel_id
 from utils.logger import logger, log_to_channel, guild_log, parse_log_line, LOG_FILE
+from utils.server_layout import NEEDED, PRIVATE, TEMPLATES
 from utils.permissions import get_user_perm_level, has_permission, PermLevel
 
 # KEIN load_dotenv() mehr hier: main.py lädt schon die richtige Datei (.env ODER .env.dev).
@@ -48,6 +49,9 @@ ACTION_PERMISSION = {
     "KICK": "kick",
     "BAN": "ban",
 }
+
+# Rechte beim Einladen: alles für den Serveraufbau, dazu Moderation. Kein Administrator.
+INVITE_PERMISSIONS = NEEDED | discord.Permissions(kick_members=True, ban_members=True, moderate_members=True)
 
 MAX_TIMEOUT_MINUTES = 28 * 24 * 60  # Discord erlaubt max. 28 Tage
 
@@ -214,6 +218,24 @@ def create_api(bot):
     @app.get("/")
     async def root():
         return FileResponse("web/index.html")
+
+    @app.get("/einladen")
+    async def invite():
+        """Link zum Hinzufügen des Bots. Nimmt die eigene Client-ID, der Dev-Bot lädt also den Dev-Bot ein."""
+        params = urlencode({"client_id": client_id, "scope": "bot applications.commands", "permissions": INVITE_PERMISSIONS.value})
+        return RedirectResponse(url=f"https://discord.com/oauth2/authorize?{params}")
+
+    @app.get("/vorlagen.json")
+    async def templates():
+        """Baupläne von /setup serveraufbau für die Vorschau auf der Startseite. Enthält nichts von echten Servern."""
+        return [{
+            "label": template.label.split(" (")[0],
+            "roles": [{"name": r.name, "color": f"#{r.color:06x}"} for r in template.roles],
+            "categories": [{
+                "name": category.name,
+                "channels": [{"name": c.name, "voice": c.voice, "private": c.access in PRIVATE} for c in category.channels],
+            } for category in template.layout],
+        } for template in TEMPLATES.values()]
 
     @app.get("/datenschutz")
     async def privacy_page():

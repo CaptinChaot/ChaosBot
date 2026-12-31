@@ -34,7 +34,7 @@ def make_roles(lead: str, member: str, *, social: bool) -> list[RolePlan]:
         roles.append(RolePlan("social", "Social Media Team", 0xE91E63))
     return [*roles, RolePlan("rules_role", member, 0x95A5A6)]
 
-LEADS = ["co_owner", "admin"]
+LEADS = ["owner", "co_owner", "admin"]  # "owner" legt der Aufbau nicht an, zählt aber, wenn es ihn gibt
 MODS = LEADS + ["moderator"]
 TEAM = MODS + ["supporter", "social"]
 

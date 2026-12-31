@@ -8,7 +8,7 @@ from utils.config import config
 from utils.guild_config import get_guild_config, update_setting
 from utils.logger import guild_log
 from utils.permissions import get_user_perm_level, PermLevel
-from utils import server_layout
+from utils import channel_access, server_layout
 
 # Auswahl im Command → (section, key) in guild_settings
 TEXT_CHANNELS = {
@@ -62,6 +62,59 @@ class BuildConfirm(discord.ui.View):
     async def no(self, interaction: discord.Interaction, button: discord.ui.Button):
         self.stop()
         await interaction.response.edit_message(content="Abgebrochen, es wurde nichts angelegt.", embed=None, view=None)
+
+
+class AccessConfirm(discord.ui.View):
+    """Vorschau von /setup rechte. Nach dem Ändern gibt es einen Rückgängig-Knopf."""
+    def __init__(self, plan: channel_access.Plan):
+        super().__init__(timeout=600)
+        self.plan = plan
+        if not plan.own:
+            self.remove_item(self.everything)
+        if not plan.change:
+            self.remove_item(self.normal)
+
+    async def run(self, interaction: discord.Interaction, include_own: bool):
+        self.stop()
+        await interaction.response.edit_message(content="🔐 Ich stelle die Rechte um …", embed=None, view=None)
+        old, failed = await channel_access.apply(self.plan, include_own=include_own, reason=f"/setup rechte von {interaction.user}")
+        guild_log(interaction.guild_id).info(
+            f"SETUP | {interaction.user} | Rechte „{channel_access.LEVELS[self.plan.level]}“ für {', '.join(c.name for c in old) or 'nichts'}")
+        text = f"✅ Fertig, {len(old)} geändert."
+        if failed:
+            text += f"\n⚠️ Nicht geklappt: {', '.join(c.mention for c in failed)[:1500]}"
+        text += "\nPrüfen: Servereinstellungen → Rollen → bei der Rolle auf die drei Punkte → „Server als Rolle ansehen“."
+        await interaction.edit_original_response(content=text, view=AccessUndo(old) if old else None)
+
+    @discord.ui.button(label="Übernehmen", emoji="✅", style=discord.ButtonStyle.success)
+    async def normal(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.run(interaction, False)
+
+    @discord.ui.button(label="Auch Channels mit eigenen Rechten", style=discord.ButtonStyle.danger)
+    async def everything(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.run(interaction, True)
+
+    @discord.ui.button(label="Abbrechen", style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.stop()
+        await interaction.response.edit_message(content="Abgebrochen, es wurde nichts geändert.", embed=None, view=None)
+
+
+class AccessUndo(discord.ui.View):
+    def __init__(self, old: dict):
+        super().__init__(timeout=840)  # länger als 15 Minuten kann der Bot die Nachricht nicht mehr ändern
+        self.old = old
+
+    @discord.ui.button(label="Rückgängig", emoji="↩️", style=discord.ButtonStyle.secondary)
+    async def undo(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.stop()
+        await interaction.response.edit_message(content="↩️ Ich stelle die alten Rechte wieder her …", view=None)
+        failed = await channel_access.restore(self.old, f"Rückgängig von {interaction.user}")
+        guild_log(interaction.guild_id).info(f"SETUP | {interaction.user} | Rechte rückgängig gemacht")
+        text = "↩️ Die alten Rechte sind wieder da."
+        if failed:
+            text += f"\n⚠️ Nicht geklappt: {', '.join(c.mention for c in failed)[:1500]}"
+        await interaction.edit_original_response(content=text)
 
 
 @app_commands.default_permissions(administrator=True)
@@ -317,6 +370,36 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
             await inter.edit_original_response(content="\n".join(lines))
 
         await interaction.response.send_message(embed=embed, view=BuildConfirm(start), ephemeral=True)
+
+    @app_commands.command(name="rechte", description="Stellt ein, wer eine Kategorie oder einen Channel sehen und benutzen darf")
+    @app_commands.describe(wo="Kategorie (mit allen Channels darin) oder ein einzelner Channel", wer="Wer soll reindürfen?",
+                           zusatzrolle="Diese Rolle darf zusätzlich rein (optional)",
+                           mitglieder="Rolle normaler Mitglieder, falls ich sie nicht selbst finde")
+    @app_commands.choices(wer=[app_commands.Choice(name=name, value=key) for key, name in channel_access.LEVELS.items()])
+    async def rechte(self, interaction: discord.Interaction,
+                     wo: discord.CategoryChannel | discord.TextChannel | discord.VoiceChannel, wer: str,
+                     zusatzrolle: discord.Role | None = None, mitglieder: discord.Role | None = None):
+        roles = channel_access.known_roles(interaction.guild)
+        if mitglieder:
+            roles["rules_role"] = mitglieder
+        error = channel_access.blocked_reason(wo)
+        if error:
+            error = f"❌ {error}"
+        elif not any(key in roles for key in channel_access.TEAM_KEYS):
+            error = "❌ Ich kenne eure Teamrollen noch nicht. Leg sie erst mit `/setup rolle` fest."
+        elif wer in ("member", "news") and "rules_role" not in roles:
+            error = "❌ Ich weiß nicht, welche Rolle normale Mitglieder haben. Wähl sie bitte bei `mitglieder` aus."
+        elif any(role and role.is_default() for role in (zusatzrolle, mitglieder)):
+            error = "❌ @everyone geht hier nicht."
+        if error:
+            await interaction.response.send_message(error, ephemeral=True)
+            return
+        plan = channel_access.make_plan(wo, wer, roles, zusatzrolle)
+        embed = channel_access.describe(plan, wo)
+        if not (plan.change or plan.own):
+            await interaction.response.send_message("❌ Hier kann ich nichts ändern.", embed=embed, ephemeral=True)
+            return
+        await interaction.response.send_message(embed=embed, view=AccessConfirm(plan), ephemeral=True)
 
     @app_commands.command(name="anzeigen", description="Zeigt, was auf diesem Server eingerichtet ist")
     async def anzeigen(self, interaction: discord.Interaction):

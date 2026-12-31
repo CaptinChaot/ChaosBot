@@ -286,13 +286,16 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
             f"✅ AutoMod ist {'an. Verwarnungen führen automatisch zu Timeout, Kick und Bann.' if an else 'aus.'}",
             ephemeral=True)
 
-    @app_commands.command(name="serveraufbau", description="Legt Rollen und Channels für einen RP-Server an und richtet alles ein")
-    async def serveraufbau(self, interaction: discord.Interaction):
+    @app_commands.command(name="serveraufbau", description="Legt Rollen und Channels an und richtet den Bot ein (RP, Gaming oder Community)")
+    @app_commands.describe(art="Was für ein Server soll es werden?")
+    @app_commands.choices(art=[app_commands.Choice(name=t.label, value=key) for key, t in server_layout.TEMPLATES.items()])
+    async def serveraufbau(self, interaction: discord.Interaction, art: str):
+        template = server_layout.TEMPLATES[art]
         guild = interaction.guild
         if missing := server_layout.missing_permissions(guild):
             await interaction.response.send_message(f"❌ Dafür fehlen mir auf dem Server diese Rechte: `{', '.join(missing)}`", ephemeral=True)
             return
-        embed = server_layout.preview(guild)
+        embed = server_layout.preview(guild, template)
         if embed is None:
             await interaction.response.send_message("✅ Es ist schon alles da, ich muss nichts anlegen.", ephemeral=True)
             return
@@ -304,7 +307,7 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
             self.building.add(guild.id)
             try:
                 lines = await server_layout.build(
-                    self.bot, guild, lambda section, key, value: self.save(inter, section, key, value), inter.user)
+                    self.bot, guild, template, lambda section, key, value: self.save(inter, section, key, value), inter.user)
             except discord.HTTPException as e:
                 guild_log(guild.id).error(f"SETUP | Serveraufbau abgebrochen: {e}")
                 lines = [f"❌ Discord hat abgebrochen: {e}", "Führ den Befehl einfach nochmal aus, ich mache dann da weiter, wo etwas fehlt."]

@@ -1,94 +1,80 @@
 <!DOCTYPE html>
 <html lang="de">
 <head>
-    <meta charset="UTF-8" />
-    <title>ChaosBot</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="stylesheet" href="/web/assets/tailwind.css">
-
-    <style>
-    .hud-bg {
-      background:
-        radial-gradient(80% 60% at 20% 10%, rgba(255,26,26,0.16), transparent 55%),
-        radial-gradient(70% 60% at 80% 90%, rgba(255,26,26,0.10), transparent 60%),
-        linear-gradient(180deg, rgba(255,26,26,0.06), transparent 22%, rgba(255,26,26,0.03));
-    }
-    .hud-grid::before {
-      content:"";
-      position:absolute; inset:0;
-      background-image:
-        linear-gradient(to right, rgba(255,255,255,0.05) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(255,255,255,0.05) 1px, transparent 1px);
-      background-size: 46px 46px;
-      opacity: .14;
-      pointer-events:none;
-      mask-image: radial-gradient(circle at 50% 20%, black 0%, black 40%, transparent 72%);
-    }
-    .hud-scanlines::after {
-      content:"";
-      position:absolute; inset:0;
-      background: repeating-linear-gradient(
-        to bottom,
-        rgba(255,255,255,0.05),
-        rgba(255,255,255,0.05) 1px,
-        transparent 1px,
-        transparent 6px
-      );
-      opacity: .08;
-      pointer-events:none;
-    }
-    .corner-brackets { position: relative; }
-    .corner-brackets::before,
-    .corner-brackets::after {
-      content:"";
-      position:absolute;
-      width: 18px; height: 18px;
-      border: 2px solid rgba(255,26,26,0.55);
-      filter: drop-shadow(0 0 10px rgba(255,26,26,0.35));
-      pointer-events:none;
-    }
-    .corner-brackets::before { top:10px; left:10px; border-right:0; border-bottom:0; }
-    .corner-brackets::after  { bottom:10px; right:10px; border-left:0; border-top:0; }
-
-    @keyframes hudPulse { 0%,100%{ opacity:.55 } 50%{ opacity:.95 } }
-    .hud-pulse { animation: hudPulse 3.2s ease-in-out infinite; }
-  </style>
+  <meta charset="UTF-8" />
+  <title>ChaosBot – Discord-Bot, der deinen Server aufbaut</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="ChaosBot baut deinen Discord-Server auf und kümmert sich um Moderation, Tickets, Bewerbungen, Fraktionen und Giveaways." />
+  <meta property="og:title" content="ChaosBot" />
+  <meta property="og:description" content="Baut deinen Discord-Server auf und hilft dem Team bei Moderation, Tickets und Bewerbungen." />
+  <meta property="og:image" content="https://chaosbot.de/web/assets/CHAOSBOT_LOGO.png" />
+  <link rel="icon" href="/web/assets/icon.png">
+  <link rel="stylesheet" href="/web/assets/home.css">
+  <script src="/web/assets/home.js" defer></script>
 </head>
+<body>
 
-<body class="bg-black text-gray-200 font-mono min-h-screen relative">
+<header class="top">
+  <a class="brand" href="/">ChaosBot</a>
+  <a class="top-link" href="/login">Zum Dashboard</a>
+</header>
 
-    <!-- HUD Background -->
-    <div class="fixed inset-0 hud-bg hud-grid hud-scanlines pointer-events-none"></div>
+<main>
+  <section class="hero">
+    <div class="hero-text">
+      <h1>Baut deinen Discord-Server auf und hält ihn sauber</h1>
+      <p>Mit einem Befehl legt ChaosBot Rollen, Channels und Rechte an. Danach hilft er deinem Team bei Moderation, Tickets und Bewerbungen.</p>
+      <div class="actions">
+        <a class="button" href="/einladen">Bot einladen</a>
+        <a class="button plain" href="#aufbau">Serveraufbau ansehen</a>
+      </div>
+      <p class="small">Kostenlos. Der Bot will kein Administrator-Recht.</p>
+    </div>
+    <img class="hero-art" src="/web/assets/hero.webp" width="824" height="660" alt="Logo vom ChaosBot: ein Roboter mit weißer Maske und schwarzem Hoodie" />
+  </section>
 
-    <main class="relative z-10">
-    
-        <!-- Hero -->
-        <section class="max-w-5xl mx-auto px-6 pt-24 pb-16 flex flex-col items-center text-center gap-6">
-            <img src="/web/assets/CHAOSBOT_LOGO.png" alt ="ChaosBot Logo" 
-            class="w-24 h-24 rounded-2xl border border-gray-800 shadow-glow"/>
+  <div class="tape" aria-hidden="true"></div>
 
-        <h1 class="text-4xl md:text-5xl font-bold text-white tracking-wide">ChaosBot</h1>
-        
-        <p class="text-gray-400 max-w-xl">
-            Der Discord-Bot für CaptinChaot's Community: Moderation, Giveaways, Tickets und vieles mehr.
-        </p>
+  <section class="build" id="aufbau" hidden>
+    <div class="build-text">
+      <h2>Was für ein Server wird es?</h2>
+      <p>Such dir eine Vorlage aus. Genau das legt <code>/setup serveraufbau</code> an.</p>
+      <div class="picker" role="group" aria-label="Vorlage"></div>
+      <h3>Rollen</h3>
+      <ul class="roles"></ul>
+      <p class="small">Hast du schon einen Server? Der Aufbau ergänzt nur, was fehlt. Er löscht und ändert nichts.</p>
+    </div>
+    <div class="server" tabindex="0" role="region" aria-label="Vorschau der Channels" aria-live="polite"></div>
+  </section>
 
-        <a href="/login" class="mt-2 px-6 py-3 rounded-xl bg-chaosRed text-white font-semibold transition hover:shadow-glow">
-            Zum Dashboard
-        </a>
+  <section class="features">
+    <h2>Das kann er</h2>
+    <dl>
+      <div><dt>Moderation</dt><dd>Verwarnen, Timeout, Kick und Bann. Bei mehreren Verwarnungen greift der Bot von selbst durch. AutoMod löscht Spam, Beleidigungen und auf Wunsch Werbung für andere Server.</dd></div>
+      <div><dt>Tickets</dt><dd>Mitglieder öffnen per Knopf einen privaten Channel mit dem Team. Beim Schließen wird der Verlauf gespeichert.</dd></div>
+      <div><dt>Support-Warteraum</dt><dd>Setzt sich jemand in den Warteraum, bekommt das Team Bescheid und holt ihn mit einem Klick in den Call.</dd></div>
+      <div><dt>Bewerbungen</dt><dd>Formular für deine Teamstellen. Das Team entscheidet per Knopf, die Antwort kommt als Direktnachricht.</dd></div>
+      <div><dt>Fraktionen für RP</dt><dd>Eigene Rolle und eigene Channels für jede Fraktion, dazu Ankündigungen und eine Liste, die sich selbst aktualisiert.</dd></div>
+      <div><dt>Giveaways, Geburtstage, Twitch</dt><dd>Verlosungen mit Teilnahme-Knopf, Glückwünsche am richtigen Tag und eine Meldung, wenn dein Kanal live geht.</dd></div>
+    </dl>
+    <p class="small">Fraktionen, Bewerbungen, Giveaways und Geburtstage kannst du einzeln ausschalten. Dann verschwinden auch ihre Befehle.</p>
+  </section>
 
-        <div class="flex items-center gap-2 text-xs text-gray-500">
-            <span class="w-2 h-2 rounded-full bg-chaosRed hud-pulse"></span>
-            <span>CC HUD mode</span>
-        </div>
-        </section>
+  <section class="start">
+    <h2>In drei Schritten startklar</h2>
+    <ol>
+      <li><strong>Bot einladen</strong> Du brauchst auf dem Server das Recht „Server verwalten“.</li>
+      <li><strong><code>/setup serveraufbau</code> eingeben</strong> Das darf der Inhaber und wer Administrator ist. Du siehst erst eine Vorschau und bestätigst dann.</li>
+      <li><strong>Im Dashboard anpassen</strong> Channels, Rollen und Module stellst du dort per Klick ein, auch am Handy.</li>
+    </ol>
+    <a class="button" href="/einladen">Bot einladen</a>
+  </section>
+</main>
 
-    </main>
-    <!-- Footer -->
-    <footer class="relative z-10 py-8 flex items-center justify-center gap-4 text-xs text-gray-600">
-        <a href="https://versteckmich.de/CaptinChaot/impressum" class="hover:text-white transition">Impressum</a>
-        <span>•</span>
-        <a href="/datenschutz" class="hover:text-white transition">Datenschutz</a>
-    </footer>
+<footer>
+  <a href="https://versteckmich.de/CaptinChaot/impressum">Impressum</a>
+  <a href="/datenschutz">Datenschutz</a>
+  <a href="https://github.com/CaptinChaot/ChaosBot">Quellcode auf GitHub</a>
+</footer>
 </body>
 </html>

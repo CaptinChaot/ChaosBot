@@ -15,6 +15,7 @@ from utils.auth import role_at_least
 from utils.config import config
 from utils.guild_config import get_guild_config, get_log_channel_id
 from utils.logger import logger, log_to_channel, guild_log, parse_log_line, LOG_FILE
+from utils.server_layout import NEEDED, PRIVATE, TEMPLATES
 from utils.permissions import get_user_perm_level, has_permission, PermLevel
 
 # KEIN load_dotenv() mehr hier: main.py lädt schon die richtige Datei (.env ODER .env.dev).
@@ -48,6 +49,9 @@ ACTION_PERMISSION = {
     "KICK": "kick",
     "BAN": "ban",
 }
+
+# Rechte beim Einladen: alles für den Serveraufbau, dazu Moderation. Kein Administrator.
+INVITE_PERMISSIONS = NEEDED | discord.Permissions(kick_members=True, ban_members=True, moderate_members=True)
 
 MAX_TIMEOUT_MINUTES = 28 * 24 * 60  # Discord erlaubt max. 28 Tage
 
@@ -214,6 +218,24 @@ def create_api(bot):
     @app.get("/")
     async def root():
         return FileResponse("web/index.html")
+
+    @app.get("/einladen")
+    async def invite():
+        """Link zum Hinzufügen des Bots. Nimmt die eigene Client-ID, der Dev-Bot lädt also den Dev-Bot ein."""
+        params = urlencode({"client_id": client_id, "scope": "bot applications.commands", "permissions": INVITE_PERMISSIONS.value})
+        return RedirectResponse(url=f"https://discord.com/oauth2/authorize?{params}")
+
+    @app.get("/vorlagen.json")
+    async def templates():
+        """Baupläne von /setup serveraufbau für die Vorschau auf der Startseite. Enthält nichts von echten Servern."""
+        return [{
+            "label": template.label.split(" (")[0],
+            "roles": [{"name": r.name, "color": f"#{r.color:06x}"} for r in template.roles],
+            "categories": [{
+                "name": category.name,
+                "channels": [{"name": c.name, "voice": c.voice, "private": c.access in PRIVATE} for c in category.channels],
+            } for category in template.layout],
+        } for template in TEMPLATES.values()]
 
     @app.get("/datenschutz")
     async def privacy_page():
@@ -440,9 +462,11 @@ def create_api(bot):
         if not can_configure(access):
             raise HTTPException(status_code=403, detail="Auf diesem Server darfst du nichts einstellen")
         changes, module_states, automod = data.get("changes") or {}, data.get("modules") or {}, data.get("automod")
+        invites = data.get("automod_invites")
         if (not isinstance(changes, dict) or not isinstance(module_states, dict)
                 or any(key not in modules.MODULES or not isinstance(on, bool) for key, on in module_states.items())
                 or not (automod is None or isinstance(automod, bool))
+                or not (invites is None or isinstance(invites, bool))
                 or (automod is not None and access.guild.id == config.guild_id)):
             return {"ok": False, "message": "Ungültige Eingabe", "errors": {}}
 
@@ -451,7 +475,7 @@ def create_api(bot):
             return {"ok": False, "message": "Bitte die markierten Felder prüfen. Es wurde nichts gespeichert.", "errors": errors}
         member = access.guild.get_member(int(access.user["id"]))
         try:
-            await on_bot(settings_schema.save(bot, access.guild, member, values, module_states, automod), timeout=30)
+            await on_bot(settings_schema.save(bot, access.guild, member, values, module_states, automod, invites), timeout=30)
         except Exception as e:
             guild_log(access.guild.id).exception(f"Dashboard-Einstellungen: {e}")
             return {"ok": False, "message": "Beim Speichern ist etwas schiefgegangen. Lade die Seite neu.", "errors": {}}

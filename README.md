@@ -23,7 +23,7 @@ ChaosBot ist ein vollständiger Discord-Bot gebaut mit **discord.py**, der eine 
 
 | Feature | Beschreibung |
 |---|---|
-| 🤖 **AutoMod** | Automatische Erkennung von Spam, Caps und verbotenen Wörtern mit Auto-Warn |
+| 🤖 **AutoMod** | Automatische Erkennung von Spam, Caps, verbotenen Wörtern und (abschaltbar) fremden Einladungen mit Auto-Warn |
 | ⚠️ **Warning System** | Verwarnungssystem mit automatischen Maßnahmen (Timeout/Kick/Ban) |
 | 🎫 **Ticket System** | Ticket-System mit Modals, Kategorien und Archivierung |
 | 👥 **Member Count** | Voice Channel der automatisch die Mitgliederzahl anzeigt |
@@ -249,7 +249,7 @@ ChaosBot is a full-featured Discord bot built with **discord.py**, offering a wi
 
 | Feature | Description |
 |---|---|
-| 🤖 **AutoMod** | Automatic detection of spam, caps and blacklisted words with auto-warn |
+| 🤖 **AutoMod** | Automatic detection of spam, caps, blacklisted words and (optional) foreign invites with auto-warn |
 | ⚠️ **Warning System** | Warning system with automatic actions (Timeout/Kick/Ban) |
 | 🎫 **Ticket System** | Ticket system with modals, categories and archiving |
 | 👥 **Member Count** | Voice channel that automatically displays the member count |

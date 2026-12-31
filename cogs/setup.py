@@ -325,15 +325,20 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
             f"✅ **{kanalname}** wird in {channel.mention} angekündigt.", ephemeral=True)
 
     @app_commands.command(name="automod", description="Schaltet AutoMod (Spam, Caps, Blacklist) an oder aus")
-    async def automod(self, interaction: discord.Interaction, an: bool):
-        if interaction.guild_id == config.guild_id:
-            await interaction.response.send_message(
-                "ℹ️ Auf dem Hauptserver steht das in der config.yaml.", ephemeral=True)
-            return
-        self.save(interaction, "automod", "enabled", "1" if an else "0")
-        await interaction.response.send_message(
-            f"✅ AutoMod ist {'an. Verwarnungen führen automatisch zu Timeout, Kick und Bann.' if an else 'aus.'}",
-            ephemeral=True)
+    @app_commands.describe(an="AutoMod an oder aus", einladungen="Auch Einladungen zu anderen Servern löschen?")
+    async def automod(self, interaction: discord.Interaction, an: bool, einladungen: bool | None = None):
+        main_guild = interaction.guild_id == config.guild_id
+        if einladungen is not None:
+            self.save(interaction, "automod", "invites", "1" if einladungen else "0")
+        if not main_guild:
+            self.save(interaction, "automod", "enabled", "1" if an else "0")
+        cfg = get_guild_config(interaction.guild_id)
+        text = "✅ AutoMod ist " + ("an. Verwarnungen führen automatisch zu Timeout, Kick und Bann." if cfg.automod_enabled else "aus.")
+        if cfg.automod_enabled:
+            text += f"\nEinladungen zu anderen Servern: {'werden gelöscht' if cfg.automod_invites else 'erlaubt'}"
+        if main_guild:
+            text += "\nℹ️ An und aus steht auf dem Hauptserver in der config.yaml, hier änderst du nur die Einladungen."
+        await interaction.response.send_message(text, ephemeral=True)
 
     @app_commands.command(name="serveraufbau", description="Legt Rollen und Channels an und richtet den Bot ein (RP, Gaming oder Community)")
     @app_commands.describe(art="Was für ein Server soll es werden?")
@@ -424,7 +429,7 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
             f"**Bewerbungen:** {mention('applications', 'channel')}, Ping {mention('applications', 'ping_role', '@&')}",
             f"**Fraktionen:** {mention('factions', 'announce_channel')}, Liste {mention('factions', 'list_channel')}, Ping {mention('factions', 'ping_role', '@&')}",
             f"**Twitch:** {cfg.twitch.get('username') or '—'} → {mention('twitch', 'announce_channel')}",
-            f"**AutoMod:** {'an' if cfg.automod_enabled else 'aus'}",
+            f"**AutoMod:** {'aus' if not cfg.automod_enabled else 'an, löscht auch fremde Einladungen' if cfg.automod_invites else 'an'}",
         ]
         roles = [f"**{name}:** {mention('roles', key, '@&')}" for name, key in ROLES.items()]
 

@@ -135,6 +135,7 @@ def export(guild: discord.Guild) -> dict:
                      "commands": [f"/{name}" for name in m.commands]} for key, m in modules.MODULES.items()],
         # Auf dem Hauptserver steht AutoMod in der config.yaml
         "automod": None if guild.id == config.guild_id else cfg.automod_enabled,
+        "automod_invites": cfg.automod_invites,
         "groups": [{"title": g.title, "hint": g.hint, "module": g.module, "fields": [
             {"id": f.id, "label": f.label, "type": f.type, "value": _value(cfg, f)} for f in g.fields]} for g in GROUPS],
         "options": {
@@ -206,7 +207,7 @@ def validate(guild: discord.Guild, changes: dict[str, str]) -> tuple[dict[str, s
     return values, errors
 
 
-async def save(bot, guild: discord.Guild, author: discord.Member, values: dict, module_states: dict[str, bool], automod: bool | None):
+async def save(bot, guild: discord.Guild, author: discord.Member, values: dict, module_states: dict[str, bool], automod: bool | None, automod_invites: bool | None):
     """Speichert geprüfte Werte und erledigt, was dazugehört. Muss im Event-Loop vom Bot laufen."""
     log = lambda what: guild_log(guild.id).info(f"SETUP (Dashboard) | {guild.name} | {author} | {what}")
     if "factions.list_channel" in values and values["factions.list_channel"] != get_guild_config(guild.id).get_id("factions", "list_channel"):
@@ -218,6 +219,9 @@ async def save(bot, guild: discord.Guild, author: discord.Member, values: dict, 
     if automod is not None:
         update_setting(guild.id, "automod", "enabled", "1" if automod else "0")
         log(f"automod.enabled = {automod}")
+    if automod_invites is not None:
+        update_setting(guild.id, "automod", "invites", "1" if automod_invites else "0")
+        log(f"automod.invites = {automod_invites}")
     for key, on in module_states.items():
         update_setting(guild.id, "modules", key, "1" if on else "0")
         log(f"Modul {key} = {on}")

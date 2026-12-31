@@ -3,7 +3,7 @@ from utils import guild_settings_db as db
 
 
 GUILD_SELECTIONS = ("roles", "channels", "log_channels", "rules", "tickets", "twitch", "birthday")
-# Dazu kommt Section "automod" (Key "enabled"): Schalter für fremde Server, siehe /setup automod
+# Dazu kommt Section "automod" (Keys "enabled": Schalter für fremde Server, "invites": fremde Einladungen löschen), siehe /setup automod
 # und Section "support" (Keys "waiting_room", "ping_channel"), siehe /setup support,
 # und Section "factions" (Keys "announce_channel", "ping_role", "list_channel", "list_message"), siehe /setup fraktionen,
 # und Section "applications" (Keys "channel", "ping_role", "positions" als JSON-Liste), siehe /setup bewerbungen,
@@ -69,6 +69,11 @@ class GuildConfig:
         if self.guild_id == config.guild_id:
             return True
         return self._section("automod").get("enabled") == "1"
+
+    @property
+    def automod_invites(self) -> bool:
+        """Fremde Einladungen löschen? Auf jedem Server (auch dem Hauptserver) erst nach dem Einschalten."""
+        return self._section("automod").get("invites") == "1"
 
         #-GLOBAL CONFIGS
     @property

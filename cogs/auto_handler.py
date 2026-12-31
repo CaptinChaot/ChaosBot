@@ -1,3 +1,4 @@
+import re
 import discord
 import time
 from collections import defaultdict
@@ -9,6 +10,11 @@ from utils.warnings_db import add_warning, count_warnings
 from utils.moderation_utils import handle_auto_actions
 from utils.permissions import get_user_perm_level, PermLevel
 
+# discord.gg/abc, discord.com/invite/abc, discordapp.com/invite/abc (Groß-/Kleinschreibung zählt nur beim Code)
+INVITE_LINK = re.compile(r"(?:discord\.gg(?:/invite)?|discord(?:app)?\.com/invite)/+([a-z0-9-]{2,100})", re.IGNORECASE)
+INVITE_CACHE_SECONDS = 600
+MAX_INVITES = 5  # mehr verschiedene Links in einer Nachricht sind auf jeden Fall Werbung
+
 
 class AutoHandler(commands.Cog):
     def __init__(self, bot):
@@ -16,6 +22,8 @@ class AutoHandler(commands.Cog):
         self.automod_cfg = config.automod
         # Spam-Tracking: {guild_id: {user_id: [timestamps]}}
         self._spam_tracker: dict[int, dict[int, list[float]]] = defaultdict(lambda: defaultdict(list))
+        # Einladungscode → (Server-ID, gemerkt bis). Sonst fragt der Bot bei jeder Nachricht neu bei Discord nach.
+        self._invites: dict[str, tuple[int | None, float]] = {}
 
     # ─────────────────────────────────────────
     # Haupt-Listener
@@ -49,6 +57,8 @@ class AutoHandler(commands.Cog):
             return
 
         triggered, reason = self._check_message(message, member, check_spam=not edited)
+        if not triggered and get_guild_config(message.guild.id).automod_invites and await self._has_foreign_invite(message):
+            triggered, reason = True, "Einladung zu einem anderen Server"
         if not triggered:
             return
 
@@ -106,6 +116,39 @@ class AutoHandler(commands.Cog):
                 return True, f"Spam ({limit} Nachrichten in {window}s)"
 
         return False, ""
+
+    # ─────────────────────────────────────────
+    # Fremde Einladungen
+    # ─────────────────────────────────────────
+
+    async def _has_foreign_invite(self, message: discord.Message) -> bool:
+        # Weitergeleitete Nachrichten haben ihren Text nicht in content, sondern in message_snapshots
+        text = "\n".join([message.content, *(snapshot.content for snapshot in message.message_snapshots)])
+        codes = list(dict.fromkeys(INVITE_LINK.findall(text)))
+        if len(codes) > MAX_INVITES:
+            return True
+        for code in codes:
+            guild_id = await self._invite_guild(code)
+            if guild_id is not None and guild_id != message.guild.id:
+                return True
+        return False
+
+    async def _invite_guild(self, code: str) -> int | None:
+        """Server-ID hinter der Einladung. 0 = Gruppenchat, None = abgelaufen oder nicht prüfbar (dann keine Strafe)."""
+        guild_id, until = self._invites.get(code, (None, 0.0))
+        if time.time() < until:
+            return guild_id
+        try:
+            invite = await self.bot.fetch_invite(code, with_counts=False)
+            guild_id = invite.guild.id if invite.guild else 0
+        except discord.NotFound:
+            guild_id = None
+        except discord.HTTPException:
+            return None  # Discord hat gerade ein Problem → nicht merken, beim nächsten Mal neu fragen
+        if len(self._invites) > 1000:
+            self._invites.clear()
+        self._invites[code] = (guild_id, time.time() + INVITE_CACHE_SECONDS)
+        return guild_id
 
     # ─────────────────────────────────────────
     # Auto-Warn

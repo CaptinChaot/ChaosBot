@@ -8,6 +8,7 @@ from utils import faction_db as db
 from utils.faction_db import Faction
 from utils.guild_config import get_guild_config, update_setting
 from utils.logger import guild_log
+from utils.modals import TextModal, text_field
 from utils.permissions import has_permission
 
 MAX_FACTIONS = 25       # mehr passt nicht in die Vorschläge von Discord und nicht in eine Listen-Nachricht
@@ -35,32 +36,6 @@ def build_list(guild: discord.Guild) -> list[discord.Embed]:
     embeds = [discord.Embed(description=page or "Noch keine Fraktionen.", color=discord.Color.blurple()) for page in pages]
     embeds[0].title = "🏴 Fraktionen"
     return embeds
-
-
-class TextModal(discord.ui.Modal):
-    """Formular für mehrzeiligen Text. Danach geht es in `done(interaction, *texte)` weiter."""
-    def __init__(self, title: str, fields: list[discord.ui.Label], done):
-        super().__init__(title=title)
-        self.done = done
-        self.inputs = [label.component for label in fields]
-        for label in fields:
-            self.add_item(label)
-
-    async def on_submit(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        await interaction.followup.send(await self.done(interaction, *(i.value.strip() for i in self.inputs)), ephemeral=True)
-
-    async def on_error(self, interaction: discord.Interaction, error: Exception):
-        guild_log(interaction.guild_id).error(f"Fehler im Fraktions-Formular: {error}", exc_info=error)
-        try:
-            await interaction.followup.send("❌ Ein interner Fehler ist aufgetreten.", ephemeral=True)
-        except discord.HTTPException:
-            pass
-
-
-def text_field(label: str, max_length: int, *, long: bool = True, default: str | None = None) -> discord.ui.Label:
-    style = discord.TextStyle.paragraph if long else discord.TextStyle.short
-    return discord.ui.Label(text=label, component=discord.ui.TextInput(style=style, max_length=max_length, default=default))
 
 
 class Factions(commands.GroupCog, group_name="fraktion", group_description="Fraktionen verwalten und ankündigen"):

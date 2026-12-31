@@ -4,6 +4,7 @@ from discord.ext import commands
 
 from utils.decorators import require_perm
 from utils.hardening import can_moderate
+from utils import modules
 from utils.logger import logger
 from utils.config import config
 
@@ -81,6 +82,9 @@ class Admin(commands.Cog):
                 ephemeral=True
             )
             logger.exception(f"RELOAD FAILED | {ext}")
+
+        finally:
+            modules.reapply(self.bot)
 
 async def setup(bot: commands.Bot):
     await bot.add_cog(Admin(bot))   

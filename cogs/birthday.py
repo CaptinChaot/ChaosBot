@@ -6,6 +6,7 @@ from discord.ext import commands, tasks
 from discord import app_commands
 from utils.config import config
 from utils.guild_config import get_guild_config
+from utils import modules
 from utils.logger import logger, guild_log
 from utils.birthday_db import (save_birthday, get_birthday, get_todays_birthdays, delete_birthday)
 
@@ -91,7 +92,7 @@ class Birthday(commands.Cog):
 
     async def announce_for_guild(self, guild: discord.Guild, now: datetime):
         channel_id = get_guild_config(guild.id).get_id("birthday", "channel_id")
-        if not channel_id:
+        if not channel_id or not modules.is_enabled(guild.id, "geburtstage"):
             return
 
         channel = guild.get_channel(channel_id)

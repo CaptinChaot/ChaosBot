@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 import discord
 
-from utils import modules
+from utils import modules, welcome_texts
 from utils.config import config
 from utils.guild_config import get_guild_config, update_setting
 from utils.logger import guild_log
@@ -43,7 +43,7 @@ class Field:
     section: str
     key: str
     label: str
-    type: str                 # text (Textchannel), voice, category, role, string, positions
+    type: str                 # text (Textchannel), voice, category, role, string, positions, lines
     private: bool = False     # Channel darf nicht für alle sichtbar sein
 
     @property
@@ -61,6 +61,10 @@ class Group:
 
 GROUPS = [
     Group("Channels", "Wo der Bot hinschreibt.", [Field(*target, name, "text") for name, target in TEXT_CHANNELS.items()]),
+    Group("Willkommensnachricht", f"Kommt in den Channel „Willkommen“. Ein Text pro Zeile, der Bot nimmt zufällig einen. "
+          f"{welcome_texts.HELP}. #channelname wird anklickbar.", [
+        Field("welcome", "texts", "Texte (leer = Standardtexte)", "lines"),
+    ]),
     Group("Tickets", "Kategorien für offene und archivierte Tickets. Das Panel schickst du mit /send_ticket_panel.", [
         Field("tickets", "category_open", "Offene Tickets", "category"),
         Field("tickets", "category_closed", "Archiv", "category"),
@@ -127,7 +131,7 @@ def can_ping(role: discord.Role, channel) -> bool:
 
 def ping_hint(name: str) -> str:
     """name: im Discord-Chat role.mention, im Dashboard @Rollenname"""
-    return f"⚠️ Ich darf {name} nicht pingen. Erlaube bei der Rolle, dass jeder sie erwähnen darf."
+    return f"⚠️ Ich darf {name} nicht pingen. Gib meiner Bot-Rolle das Recht „@everyone, @here und alle Rollen erwähnen“."
 
 
 def _hint(guild: discord.Guild, cfg, f: Field) -> str:
@@ -151,7 +155,7 @@ def _value(cfg, f: Field) -> str:
             return ", ".join(json.loads(raw or "[]"))
         except ValueError:
             return ""
-    if f.type == "string":
+    if f.type in ("string", "lines"):
         return raw or ""
     return str(cfg.get_id(f.section, f.key) or "")
 
@@ -168,7 +172,8 @@ def export(guild: discord.Guild) -> dict:
         "automod": None if guild.id == config.guild_id else cfg.automod_enabled,
         "automod_invites": cfg.automod_invites,
         "groups": [{"title": g.title, "hint": g.hint, "module": g.module, "fields": [
-            {"id": f.id, "label": f.label, "type": f.type, "value": _value(cfg, f), "hint": _hint(guild, cfg, f)} for f in g.fields]} for g in GROUPS],
+            {"id": f.id, "label": f.label, "type": f.type, "value": _value(cfg, f), "hint": _hint(guild, cfg, f),
+             "placeholder": "\n".join(welcome_texts.default_texts(guild.id)) if f.type == "lines" else ""} for f in g.fields]} for g in GROUPS],
         "options": {
             "text": by_name(guild.text_channels),
             "voice": by_name(guild.voice_channels),
@@ -179,6 +184,11 @@ def export(guild: discord.Guild) -> dict:
 
 
 # ---------- Prüfen und Speichern ----------
+
+def log_value(value) -> str:
+    """Eine Einstellung = eine Zeile im Log"""
+    return " | ".join(str(value).splitlines())
+
 
 def _check(guild: discord.Guild, f: Field, value: str) -> tuple[str | int | None, str | None]:
     """(Wert für die Datenbank, Fehler). Leerer Wert = ausschalten."""
@@ -192,6 +202,8 @@ def _check(guild: discord.Guild, f: Field, value: str) -> tuple[str | int | None
     if f.type == "positions":
         positions, error = parse_positions(value)
         return json.dumps(positions, ensure_ascii=False), error
+    if f.type == "lines":
+        return welcome_texts.parse_texts(value)
     if not re.fullmatch(r"[0-9]{1,20}", value):  # isdigit() würde auch "²" durchlassen
         return None, "Ungültige Auswahl."
 
@@ -219,7 +231,7 @@ def validate(guild: discord.Guild, changes: dict[str, str]) -> tuple[dict[str, s
     values, errors = {}, {}
     for field_id, value in changes.items():
         f = FIELDS.get(field_id)
-        if f is None or not isinstance(value, str) or len(value) > 400:
+        if f is None or not isinstance(value, str) or len(value) > (6000 if f.type == "lines" else 400):
             errors[field_id] = "Ungültige Eingabe."
             continue
         values[field_id], error = _check(guild, f, value)
@@ -246,7 +258,7 @@ async def save(bot, guild: discord.Guild, author: discord.Member, values: dict, 
     for field_id, value in values.items():
         section, key = field_id.split(".")
         update_setting(guild.id, section, key, value)
-        log(f"{field_id} = {value}")
+        log(f"{field_id} = {log_value(value)}")
     if automod is not None:
         update_setting(guild.id, "automod", "enabled", "1" if automod else "0")
         log(f"automod.enabled = {automod}")

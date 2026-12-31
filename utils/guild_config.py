@@ -18,6 +18,9 @@ class GuildConfig:
     def _section(self, name: str) -> dict:
         return self._data.get(name, {})
 
+    def get_text(self, section: str, key: str) -> str:
+        return self._section(section).get(key) or ""
+
     def get_id(self, section: str, key: str) -> int:
         """Channel-/Rollen-ID als Zahl. 0 = nicht eingerichtet."""
         try:

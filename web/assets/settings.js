@@ -43,7 +43,12 @@
     const row = el("div", "set-field");
     const label = el("label", "set-label", field.label);
     let input;
-    if (field.type === "string" || field.type === "positions") {
+    if (field.type === "lines") {
+      input = el("textarea", "set-input set-lines");
+      input.rows = 7;
+      input.value = field.value;
+      input.placeholder = field.placeholder;
+    } else if (field.type === "string" || field.type === "positions") {
       input = el("input", "set-input");
       input.type = "text";
       input.value = field.value;

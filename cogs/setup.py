@@ -7,8 +7,9 @@ from discord.ext import commands
 from utils.config import config
 from utils.guild_config import get_guild_config, update_setting
 from utils.logger import guild_log
-from utils import channel_access, modules, server_layout
-from utils.settings_schema import ROLES, TEXT_CHANNELS, can_ping, may_configure, parse_positions, ping_hint
+from utils import channel_access, modules, server_layout, welcome_texts
+from utils.modals import TextModal, text_field
+from utils.settings_schema import ROLES, TEXT_CHANNELS, can_ping, log_value, may_configure, parse_positions, ping_hint
 
 # /setup ausschalten: alle Werte, die dafür geleert werden
 TURN_OFF = {name: [target] for name, target in TEXT_CHANNELS.items()} | {
@@ -112,7 +113,7 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
 
     def save(self, interaction: discord.Interaction, section: str, key: str, value):
         update_setting(interaction.guild_id, section, key, value)
-        guild_log(interaction.guild_id).info(f"SETUP | {interaction.guild.name} | {interaction.user} | {section}.{key} = {value}")
+        guild_log(interaction.guild_id).info(f"SETUP | {interaction.guild.name} | {interaction.user} | {section}.{key} = {log_value(value)}")
 
     async def switch_on(self, interaction: discord.Interaction, key: str):
         """Wer eine Funktion einrichtet, will sie auch benutzen."""
@@ -147,6 +148,35 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
         section, key = TEXT_CHANNELS[wofuer]
         self.save(interaction, section, key, channel.id)
         await interaction.response.send_message(f"✅ {wofuer}: {channel.mention}", ephemeral=True)
+
+    @app_commands.command(name="willkommen", description="Ändert die Texte, mit denen der Bot neue Mitglieder begrüßt")
+    async def willkommen(self, interaction: discord.Interaction):
+        saved = get_guild_config(interaction.guild_id).get_text("welcome", "texts")
+        current = "\n".join(welcome_texts.get_texts(interaction.guild_id, saved))
+        await interaction.response.send_modal(TextModal("Willkommenstexte", [
+            text_field("Ein Text pro Zeile, einer wird ausgelost", welcome_texts.MAX_TOTAL, default=current, required=False,
+                       hint="{mention} {name} {server} {anzahl} {zeile} · #channelname wird anklickbar · leer = Standard"),
+        ], self.save_welcome))
+
+    async def save_welcome(self, interaction: discord.Interaction, text: str) -> str:
+        value, error = welcome_texts.parse_texts(text)
+        if error:
+            return f"❌ {error}\nEs wurde nichts geändert. Dein Text zum Kopieren:\n```\n{text.replace('`', "'")[:1700]}\n```"
+        guild = interaction.guild
+        if value == "\n".join(welcome_texts.default_texts(guild.id)):
+            value = None  # unverändert abgeschickt → weiter die Standardtexte benutzen
+        self.save(interaction, "welcome", "texts", value)
+        texts = welcome_texts.get_texts(guild.id, value)
+        lines = [f"✅ Gespeichert. So sieht es bei dir aus ({len(texts)} {'Text' if len(texts) == 1 else 'Texte'}, einer wird ausgelost):"]
+        if not get_guild_config(guild.id).get_id("channels", "welcome_channel"):
+            lines.append("⚠️ Es gibt noch keinen Willkommens-Channel → `/setup channel`")
+        for index, line in enumerate(texts):
+            preview = "> " + welcome_texts.render(line, interaction.user).replace("\n", "\n> ")
+            if sum(len(x) + 1 for x in lines) + len(preview) > 1900:
+                lines.append(f"… und {len(texts) - index} weitere")
+                break
+            lines.append(preview)
+        return "\n".join(lines)
 
     @app_commands.command(name="ausschalten", description="Schaltet eine Funktion auf diesem Server aus")
     @app_commands.choices(wofuer=choices(TURN_OFF))

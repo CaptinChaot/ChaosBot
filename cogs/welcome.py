@@ -4,22 +4,11 @@ from discord.ext import commands
 from utils.guild_config import get_guild_config
 from utils.logger import guild_log
 from utils.member_log_db import log_member_event
+from utils.welcome_texts import get_texts, render
 
 class Welcome(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-
-        # {mention} → @User
-        # {avatar} → wird später durch Avatar-URL ersetzt
-        self.welcome_templates = [
-            "Herzlich Willkommen {mention}! Schön dich hier zu sehen 😊",
-            "Hey {mention}, willkommen im Chaos! 🔥",
-            "Willkommen {mention}! Lass den Spaß beginnen 🎉",
-            "Na {mention}, bereit für Trouble? 😈",
-            "Hallo {mention}! Schön, dass du da bist ❤️",
-            "{mention} ist gerade dem Server beigetreten – alle Augen auf ihn! 👀",
-            "Willkommen im Club, {mention}! 🍻",
-        ]
 
     @commands.Cog.listener()
     async def on_member_join(self, member: discord.Member):
@@ -38,14 +27,8 @@ class Welcome(commands.Cog):
             guild_log(member.guild.id).error(f"Willkommensnachrichten aktiviert, aber Kanal mit ID {channel_id} nicht gefunden")
             return
 
-        # Zufälliges Template auswählen
-        template = random.choice(self.welcome_templates)
-
-        # Platzhalter ersetzen
-        message_text = template.format(
-            user=member.name,
-            mention=member.mention,
-        )
+        saved = get_guild_config(member.guild.id).get_text("welcome", "texts")
+        message_text = render(random.choice(get_texts(member.guild.id, saved)), member)
 
         # Embed mit Avatar erstellen
         embed = discord.Embed(

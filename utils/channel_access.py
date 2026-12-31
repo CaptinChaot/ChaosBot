@@ -83,6 +83,26 @@ def new_overwrites(channel: discord.abc.GuildChannel, level: str, roles: dict[st
     return result
 
 
+def suggestions(guild: discord.Guild, current: str) -> list[tuple[str, str]]:
+    """(Anzeige, ID) für die Auswahl: Kategorien zuerst, dann Channels. Was der Bot selbst verwaltet, fehlt."""
+    result = []
+    for category in guild.categories:
+        result.append((category, f"📁 {category.name} ({len(category.channels)} Channels)"))
+    for channel in [*guild.text_channels, *guild.voice_channels]:
+        icon = "🔊 " if isinstance(channel, discord.VoiceChannel) else "#"
+        result.append((channel, f"{icon}{channel.name}" + (f" · in {channel.category.name}" if channel.category else "")))
+    return [(label[:100], str(channel.id)) for channel, label in result
+            if current.lower() in label.lower() and not blocked_reason(channel)][:25]
+
+
+def find_channel(guild: discord.Guild, value: str) -> discord.abc.GuildChannel | None:
+    """value ist die ID aus der Auswahl oder ein von Hand getippter Name (Kategorien gehen vor)."""
+    channels = [*guild.categories, *guild.text_channels, *guild.voice_channels]
+    name = value.strip().lstrip("#").lower()
+    return (next((c for c in channels if str(c.id) == value), None)
+            or next((c for c in channels if c.name.lower() == name), None))
+
+
 @dataclass
 class Plan:
     level: str

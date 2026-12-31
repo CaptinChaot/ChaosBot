@@ -376,13 +376,16 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
                            zusatzrolle="Diese Rolle darf zusätzlich rein (optional)",
                            mitglieder="Rolle normaler Mitglieder, falls ich sie nicht selbst finde")
     @app_commands.choices(wer=[app_commands.Choice(name=name, value=key) for key, name in channel_access.LEVELS.items()])
-    async def rechte(self, interaction: discord.Interaction,
-                     wo: discord.CategoryChannel | discord.TextChannel | discord.VoiceChannel, wer: str,
+    async def rechte(self, interaction: discord.Interaction, wo: str, wer: str,
                      zusatzrolle: discord.Role | None = None, mitglieder: discord.Role | None = None):
+        where = channel_access.find_channel(interaction.guild, wo)
+        if where is None:
+            await interaction.response.send_message("❌ Das finde ich nicht. Bitte aus den Vorschlägen auswählen.", ephemeral=True)
+            return
         roles = channel_access.known_roles(interaction.guild)
         if mitglieder:
             roles["rules_role"] = mitglieder
-        error = channel_access.blocked_reason(wo)
+        error = channel_access.blocked_reason(where)
         if error:
             error = f"❌ {error}"
         elif not any(key in roles for key in channel_access.TEAM_KEYS):
@@ -394,12 +397,16 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
         if error:
             await interaction.response.send_message(error, ephemeral=True)
             return
-        plan = channel_access.make_plan(wo, wer, roles, zusatzrolle)
-        embed = channel_access.describe(plan, wo)
+        plan = channel_access.make_plan(where, wer, roles, zusatzrolle)
+        embed = channel_access.describe(plan, where)
         if not (plan.change or plan.own):
             await interaction.response.send_message("❌ Hier kann ich nichts ändern.", embed=embed, ephemeral=True)
             return
         await interaction.response.send_message(embed=embed, view=AccessConfirm(plan), ephemeral=True)
+
+    @rechte.autocomplete("wo")
+    async def rechte_wo(self, interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+        return [app_commands.Choice(name=label, value=value) for label, value in channel_access.suggestions(interaction.guild, current)]
 
     @app_commands.command(name="anzeigen", description="Zeigt, was auf diesem Server eingerichtet ist")
     async def anzeigen(self, interaction: discord.Interaction):

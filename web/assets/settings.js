@@ -58,6 +58,7 @@
     inputs[field.id] = input;
     start[field.id] = input.value;
     row.append(label, input, el("p", "set-error"));
+    if (field.hint) row.append(el("p", "set-warn", field.hint));
     return row;
   }
 

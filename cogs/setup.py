@@ -8,7 +8,7 @@ from utils.config import config
 from utils.guild_config import get_guild_config, update_setting
 from utils.logger import guild_log
 from utils import channel_access, modules, server_layout
-from utils.settings_schema import ROLES, TEXT_CHANNELS, may_configure, parse_positions
+from utils.settings_schema import ROLES, TEXT_CHANNELS, can_ping, may_configure, parse_positions, ping_hint
 
 # /setup ausschalten: alle Werte, die dafür geleert werden
 TURN_OFF = {name: [target] for name, target in TEXT_CHANNELS.items()} | {
@@ -202,8 +202,8 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
         role = guild.get_role(get_guild_config(guild.id).get_id("roles", "supporter"))
         if role is None:
             lines.append("⚠️ Es gibt noch keine Supporter-Rolle, also wird niemand gepingt → `/setup rolle`")
-        elif not (role.mentionable or perms.mention_everyone):
-            lines.append(f"⚠️ Ich darf {role.mention} nicht pingen. Erlaube bei der Rolle, dass jeder sie erwähnen darf.")
+        elif not can_ping(role, ping_channel):
+            lines.append(ping_hint(role.mention))
         if not warteraum.permissions_for(guild.me).move_members:
             lines.append("⚠️ Mir fehlt „Mitglieder verschieben“. Ohne das Recht kann ich niemanden rüberziehen.")
         if ping_channel.permissions_for(guild.default_role).view_channel:
@@ -236,8 +236,8 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
         self.save(interaction, "applications", "ping_role", ping.id if ping else None)
         lines = [f"✅ Bewerbungen landen in {channel.mention}.", f"Stellen: {', '.join(positions)}",
                  f"Ping: {ping.mention if ping else '—'}", "Jetzt im gewünschten Channel `/bewerbung panel` ausführen."]
-        if ping and not (ping.mentionable or perms.mention_everyone):
-            lines.append(f"⚠️ Ich darf {ping.mention} nicht pingen. Erlaube bei der Rolle, dass jeder sie erwähnen darf.")
+        if ping and not can_ping(ping, channel):
+            lines.append(ping_hint(ping.mention))
         await interaction.response.send_message("\n".join(lines), ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
         await self.switch_on(interaction, "bewerbungen")
 
@@ -272,8 +272,8 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
 
         lines = [f"✅ Ankündigungen: {ankuendigungen.mention}", f"Liste: {liste.mention} (aktualisiert sich von selbst)",
                  f"Ping bei neuen Fraktionen: {ping.mention if ping else '—'}"]
-        if ping and not (ping.mentionable or ankuendigungen.permissions_for(guild.me).mention_everyone):
-            lines.append(f"⚠️ Ich darf {ping.mention} nicht pingen. Erlaube bei der Rolle, dass jeder sie erwähnen darf.")
+        if ping and not can_ping(ping, ankuendigungen):
+            lines.append(ping_hint(ping.mention))
         await self.switch_on(interaction, "fraktionen")
         cog = self.bot.get_cog("Factions")
         warning = await cog.refresh_list(guild) if cog else ""
@@ -321,8 +321,10 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
         self.save(interaction, "twitch", "username", kanalname.lower())
         self.save(interaction, "twitch", "announce_channel", channel.id)
         self.save(interaction, "twitch", "announce_role", rolle.id if rolle else None)
-        await interaction.response.send_message(
-            f"✅ **{kanalname}** wird in {channel.mention} angekündigt.", ephemeral=True)
+        text = f"✅ **{kanalname}** wird in {channel.mention} angekündigt."
+        if rolle and not can_ping(rolle, channel):
+            text += "\n" + ping_hint(rolle.mention)
+        await interaction.response.send_message(text, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
     @app_commands.command(name="automod", description="Schaltet AutoMod (Spam, Caps, Blacklist) an oder aus")
     @app_commands.describe(an="AutoMod an oder aus", einladungen="Auch Einladungen zu anderen Servern löschen?")

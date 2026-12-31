@@ -129,6 +129,7 @@
 .set-input:disabled { opacity: 0.6; }
 .set-input:focus-visible, .set-button:focus-visible, .set-toggle input:focus-visible + .set-switch { outline: 2px solid #ff1a1a; outline-offset: 2px; }
 .set-error { color: #f87171; font-size: 0.75rem; margin-top: 0.35rem; }
+.set-warn { color: #fde047; font-size: 0.75rem; margin-top: 0.35rem; }
 .set-error:empty { display: none; }
 
 .set-toggle { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.85rem 0; border-top: 1px solid #1f2937; cursor: pointer; }

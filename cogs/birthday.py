@@ -35,6 +35,11 @@ class Birthday(commands.Cog):
     async def set_birthday(self, interaction: discord.Interaction, tag: int, monat: int, jahr: int):
         await interaction.response.defer(ephemeral=True)
 
+        # Ohne Geburtstags-Channel wird nie gratuliert → dann auch kein Geburtsdatum speichern (Datenschutz)
+        if not get_guild_config(interaction.guild_id).get_id("birthday", "channel_id"):
+            await interaction.followup.send("❌ Geburtstage sind auf diesem Server nicht aktiv.", ephemeral=True)
+            return
+
         try:
             datetime(year=jahr, month=monat, day=tag)
         except ValueError:

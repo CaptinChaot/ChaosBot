@@ -462,9 +462,11 @@ def create_api(bot):
         if not can_configure(access):
             raise HTTPException(status_code=403, detail="Auf diesem Server darfst du nichts einstellen")
         changes, module_states, automod = data.get("changes") or {}, data.get("modules") or {}, data.get("automod")
+        invites = data.get("automod_invites")
         if (not isinstance(changes, dict) or not isinstance(module_states, dict)
                 or any(key not in modules.MODULES or not isinstance(on, bool) for key, on in module_states.items())
                 or not (automod is None or isinstance(automod, bool))
+                or not (invites is None or isinstance(invites, bool))
                 or (automod is not None and access.guild.id == config.guild_id)):
             return {"ok": False, "message": "Ungültige Eingabe", "errors": {}}
 
@@ -473,7 +475,7 @@ def create_api(bot):
             return {"ok": False, "message": "Bitte die markierten Felder prüfen. Es wurde nichts gespeichert.", "errors": errors}
         member = access.guild.get_member(int(access.user["id"]))
         try:
-            await on_bot(settings_schema.save(bot, access.guild, member, values, module_states, automod), timeout=30)
+            await on_bot(settings_schema.save(bot, access.guild, member, values, module_states, automod, invites), timeout=30)
         except Exception as e:
             guild_log(access.guild.id).exception(f"Dashboard-Einstellungen: {e}")
             return {"ok": False, "message": "Beim Speichern ist etwas schiefgegangen. Lade die Seite neu.", "errors": {}}

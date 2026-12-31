@@ -90,7 +90,7 @@
     });
     Object.entries(toggles).forEach(([key, input]) => {
       if (input.checked === start["toggle:" + key]) return;
-      if (key === "automod") result.automod = input.checked;
+      if (key.startsWith("automod")) result[key] = input.checked;
       else result.modules[key] = input.checked;
     });
     return result;
@@ -98,7 +98,7 @@
 
   function count() {
     const c = changes();
-    return Object.keys(c.changes).length + Object.keys(c.modules).length + ("automod" in c ? 1 : 0);
+    return Object.keys(c.changes).length + Object.keys(c.modules).length + ("automod" in c) + ("automod_invites" in c);
   }
 
   function refreshBar() {
@@ -165,6 +165,9 @@
     if (data.automod !== null) {
       mods.append(buildToggle("automod", "AutoMod", "Löscht Spam, Beleidigungen und Nachrichten in GROSSBUCHSTABEN.", data.automod, data.can_edit));
     }
+    mods.append(buildToggle("automod_invites", "AutoMod: fremde Einladungen",
+      "Löscht Links zu anderen Discord-Servern und verwarnt. Links zu deinem Server bleiben. Läuft nur, wenn AutoMod an ist.",
+      data.automod_invites, data.can_edit));
     cards.push(mods);
 
     data.groups.forEach(g => {

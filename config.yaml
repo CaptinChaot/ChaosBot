@@ -79,6 +79,8 @@ permissions:
     min_level: 10
   sync_user:
     min_level: 30
+  bewerbung: # Panel schicken und über Bewerbungen entscheiden
+    min_level: 20
   fraktion: # anlegen, bearbeiten, auflösen (Updates darf auch die Leitung)
     min_level: 20
 

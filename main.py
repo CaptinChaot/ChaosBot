@@ -19,6 +19,7 @@ from utils.guild_settings_db import init_guild_settings_db
 from utils.transcript_db import init_transcript_db, init_ticket_numbers
 from utils.left_guilds import init_left_guilds
 from utils.faction_db import init_faction_db
+from utils.application_db import init_application_db
 from utils.guild_config import seed_from_config 
 
 # ──────────────────────────────────────────────
@@ -147,6 +148,7 @@ init_transcript_db()
 init_ticket_numbers()
 init_left_guilds()
 init_faction_db()
+init_application_db()
 if seed_from_config(config.guild_id):
     logger.info(f"✅ Guild Settings für {config.guild_id} aus config.yaml übernommen")
 
@@ -169,6 +171,7 @@ class ChaosBot(commands.Bot):
             "fun":              config.features.get("fun", False),
             "roles":            config.features.get("roles", False),
             "moderation":       config.features.get("moderation", False),
+            "applications":     True,  # ← geschlossen, bis /setup bewerbungen benutzt wird
             "factions":         True,  # ← kündigt nichts an, bis /setup fraktionen benutzt wird
             "support":          True,  # ← tut nichts, bis /setup support benutzt wird
             "tickets":          config.tickets.get("enabled", False),

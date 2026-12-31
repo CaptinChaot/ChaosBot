@@ -1,5 +1,5 @@
 """Löscht alle Daten von Servern, auf denen der Bot nicht mehr ist (Datenschutz)."""
-from utils import birthday_db, faction_db, giveaway_db, guild_settings_db, member_log_db, transcript_db, warnings_db
+from utils import application_db, birthday_db, faction_db, giveaway_db, guild_settings_db, member_log_db, transcript_db, warnings_db
 from utils.config import config
 from utils.guild_config import clear_cache
 
@@ -14,6 +14,7 @@ GUILD_TABLES = [
     (warnings_db.get_connection, "punishments"),
     (giveaway_db.get_connection, "giveaways"),
     (faction_db.get_connection, "factions"),
+    (application_db.get_connection, "applications"),
 ]
 
 

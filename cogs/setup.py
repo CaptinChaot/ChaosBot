@@ -1,3 +1,4 @@
+import json
 import re
 import discord
 from discord import app_commands
@@ -23,6 +24,7 @@ TURN_OFF = {name: [target] for name, target in TEXT_CHANNELS.items()} | {
     "Mitgliederzahl": [("channels", "member_count_vc")],
     "Tickets": [("tickets", "category_open"), ("tickets", "category_closed")],
     "Support-Warteraum": [("support", "waiting_room"), ("support", "ping_channel")],
+    "Bewerbungen": [("applications", "channel"), ("applications", "ping_role"), ("applications", "positions")],
     "Fraktionen": [("factions", "announce_channel"), ("factions", "ping_role"), ("factions", "list_channel"), ("factions", "list_message")],
     "Twitch": [("twitch", "username"), ("twitch", "announce_channel"), ("twitch", "announce_role")],
 }
@@ -141,6 +143,37 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
             lines.append(f"⚠️ {ping_channel.mention} ist für alle sichtbar. Besser nur fürs Team freigeben.")
         await interaction.response.send_message("\n".join(lines), ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
+    @app_commands.command(name="bewerbungen", description="Channel und Stellen für Team-Bewerbungen")
+    @app_commands.describe(channel="Hier landen die Bewerbungen, nur fürs Team sichtbar",
+                           stellen="Mit Komma getrennt. Leer = Supporter, Moderator, Social Media Team",
+                           ping="Wird bei neuen Bewerbungen gepingt (optional)")
+    async def bewerbungen(self, interaction: discord.Interaction, channel: discord.TextChannel,
+                          stellen: str = "Supporter, Moderator, Social Media Team", ping: discord.Role | None = None):
+        guild = interaction.guild
+        # dict statt set: entfernt Doppelte, behält aber die Reihenfolge
+        positions = list({p.lower(): p for p in (" ".join(s.split()) for s in stellen.split(",")) if p}.values())
+        perms = channel.permissions_for(guild.me)
+        error = None
+        if not (perms.view_channel and perms.send_messages and perms.embed_links and perms.read_message_history):
+            error = f"❌ In {channel.mention} fehlen mir Rechte: Kanal ansehen, Nachrichten senden, Links einbetten, Nachrichtenverlauf anzeigen."
+        elif channel.permissions_for(guild.default_role).view_channel:
+            error = f"❌ {channel.mention} kann jeder sehen. Bewerbungen sind privat, bitte nimm einen Channel nur fürs Team."
+        elif not positions or len(positions) > 10 or any(len(p) > 30 for p in positions):
+            error = "❌ Bitte 1 bis 10 Stellen angeben, jede höchstens 30 Zeichen lang."
+        elif ping and ping.is_default():
+            error = "❌ @everyone geht hier nicht."
+        if error:
+            await interaction.response.send_message(error, ephemeral=True)
+            return
+        self.save(interaction, "applications", "channel", channel.id)
+        self.save(interaction, "applications", "positions", json.dumps(positions, ensure_ascii=False))
+        self.save(interaction, "applications", "ping_role", ping.id if ping else None)
+        lines = [f"✅ Bewerbungen landen in {channel.mention}.", f"Stellen: {', '.join(positions)}",
+                 f"Ping: {ping.mention if ping else '—'}", "Jetzt im gewünschten Channel `/bewerbung panel` ausführen."]
+        if ping and not (ping.mentionable or perms.mention_everyone):
+            lines.append(f"⚠️ Ich darf {ping.mention} nicht pingen. Erlaube bei der Rolle, dass jeder sie erwähnen darf.")
+        await interaction.response.send_message("\n".join(lines), ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
     @app_commands.command(name="fraktionen", description="Channels für Fraktions-Ankündigungen und die Fraktionsliste")
     @app_commands.describe(ankuendigungen="Hier landen neue Fraktionen und Updates",
                            liste="Hier hält der Bot eine Liste aller Fraktionen automatisch aktuell",
@@ -249,6 +282,7 @@ class Setup(commands.GroupCog, group_name="setup", group_description="Richtet de
             f"**Tickets offen:** {mention('tickets', 'category_open')}",
             f"**Tickets Archiv:** {mention('tickets', 'category_closed')}",
             f"**Support-Warteraum:** {mention('support', 'waiting_room')} → {mention('support', 'ping_channel')}",
+            f"**Bewerbungen:** {mention('applications', 'channel')}, Ping {mention('applications', 'ping_role', '@&')}",
             f"**Fraktionen:** {mention('factions', 'announce_channel')}, Liste {mention('factions', 'list_channel')}, Ping {mention('factions', 'ping_role', '@&')}",
             f"**Twitch:** {cfg.twitch.get('username') or '—'} → {mention('twitch', 'announce_channel')}",
             f"**AutoMod:** {'an' if cfg.automod_enabled else 'aus'}",

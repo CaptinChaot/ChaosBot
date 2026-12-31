@@ -214,6 +214,10 @@ def create_api(bot):
     async def root():
         return FileResponse("web/index.html")
 
+    @app.get("/datenschutz")
+    async def privacy_page():
+        return FileResponse("web/datenschutz.html")
+
     @app.get("/auth/login")
     async def login(request: Request):
         # Zufälliger "state" schützt davor, dass dir jemand seinen Login unterschiebt

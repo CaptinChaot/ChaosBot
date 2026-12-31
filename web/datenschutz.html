@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <title>Datenschutz – ChaosBot</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #0a0a0a; color: #e5e7eb; font: 17px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; overflow-wrap: anywhere; }
+    h1, h2 { color: #fff; line-height: 1.25; }
+    h1 { font-size: 1.9rem; margin: 24px 0 8px; }
+    h2 { font-size: 1.25rem; margin: 40px 0 8px; padding-top: 24px; border-top: 1px solid #2a2a2a; }
+    a { color: #ff8080; }
+    a:focus-visible { outline: 2px solid #ff8080; outline-offset: 3px; }
+    dt { color: #fff; font-weight: 600; margin-top: 18px; }
+    dd { margin: 2px 0 0; }
+    .muted { color: #a3a3a3; }
+  </style>
+</head>
+<!-- WICHTIG: Fristen und Daten hier müssen zu config.yaml (data_retention) und zum Code passen.
+     Kommt eine Funktion dazu, die etwas speichert: hier ergänzen und das Datum unten anpassen. -->
+<body>
+<main>
+  <a href="/">← Zur Startseite</a>
+  <h1>Datenschutz beim ChaosBot</h1>
+  <p class="muted">Stand: 31. Dezember 2026</p>
+  <p>Diese Seite gilt für den Discord-Bot „ChaosBot“ und die Website chaosbot.de.</p>
+
+  <h2>Verantwortlicher und Kontakt</h2>
+  <p>Wer für den ChaosBot verantwortlich ist, steht im <a href="https://versteckmich.de/CaptinChaot/impressum">Impressum</a>.
+    Dort findest du auch die Kontaktmöglichkeit. Für alle anderen Angebote von CaptinChaot gilt die
+    <a href="https://versteckmich.de/CaptinChaot/datenschutz">allgemeine Datenschutzerklärung</a>.</p>
+  <p>Der Verantwortliche ist für den Betrieb des Bots und die Daten in seiner Datenbank zuständig. Welche Funktionen
+    ein Discord-Server nutzt und wer dort Zugriff auf Inhalte hat, legt der jeweilige Server-Betreiber fest.</p>
+
+  <h2>Was der Bot speichert und wie lange</h2>
+  <p>Welche Punkte zutreffen, hängt davon ab, was auf dem jeweiligen Server eingeschaltet ist. Daten werden pro Server getrennt gespeichert.</p>
+  <dl>
+    <dt>Beitritte und Austritte</dt>
+    <dd>Discord-ID, Benutzername, Zeitpunkt und Erstelldatum des Discord-Kontos. Löschung nach 12 Monaten.</dd>
+    <dt>Verwarnungen</dt>
+    <dd>Discord-ID, Begründung, Zeitpunkt und wer verwarnt hat. Löschung, wenn die letzte Verwarnung der Person 18 Monate her ist.</dd>
+    <dt>Sperren und Timeouts</dt>
+    <dd>Discord-ID, Dauer und Begründung, solange die Maßnahme gilt.</dd>
+    <dt>Support-Tickets</dt>
+    <dd>Discord-ID, Benutzername, Nachrichten und Anhänge. Beim Schließen wird der Verlauf in einen Log-Channel auf dem jeweiligen Discord-Server übertragen und dort nach 180 Tagen gelöscht.</dd>
+    <dt>Bewerbungen</dt>
+    <dd>Discord-ID, Benutzername, Erstelldatum des Discord-Kontos, gewählte Stelle und deine Antworten. Die Bewerbung wird in einem Team-Channel angezeigt und 180 Tage nach dem Absenden gelöscht.</dd>
+    <dt>Fraktionen</dt>
+    <dd>Name, Beschreibung und Rolle der Fraktion sowie die Discord-ID der Leitung, bis die Fraktion geändert oder aufgelöst wird.</dd>
+    <dt>Gewinnspiele</dt>
+    <dd>Discord-IDs der Teilnehmer. Löschung 30 Tage nach dem Ende.</dd>
+    <dt>Geburtstage</dt>
+    <dd>Nur wenn du deinen Geburtstag freiwillig einträgst. Er wird am Geburtstag mit deinem Alter auf dem Server angekündigt und gelöscht, wenn du den Server verlässt.</dd>
+    <dt>Support-Warteraum</dt>
+    <dd>Betrittst du den Warteraum, bekommt das Team eine Nachricht mit deinem Namen. Gespräche werden nicht aufgezeichnet.</dd>
+    <dt>Bot-Protokolle</dt>
+    <dd>Aktionen des Bots, teils mit Benutzername und Discord-ID, zur Fehlersuche. Löschung nach 14 Tagen.</dd>
+  </dl>
+  <p><strong>Nachrichten auf Discord:</strong> Meldungen, die der Bot in Channels schreibt (zum Beispiel Ankündigungen oder Einträge im Mod-Log), bleiben dort, bis das Server-Team sie löscht. Ausgenommen sind Ticket-Verläufe und Bewerbungen, für die gelten die Fristen oben.</p>
+  <p><strong>Bot verlässt einen Server:</strong> Die Daten dieses Servers werden nach 30 Tagen aus der Datenbank gelöscht.</p>
+  <p><strong>Sicherungskopien:</strong> Vor Updates kann eine Kopie der Datenbank angelegt werden. Sie wird gelöscht, sobald das Update stabil läuft.</p>
+
+  <h2>Automatische Moderation</h2>
+  <p>Ist sie eingeschaltet, prüft der Bot Nachrichten automatisch auf Spam, übermäßige Großschreibung und verbotene Wörter.
+    Den Inhalt der Nachrichten speichert er dabei nicht. Verstöße können automatisch zu Verwarnung, Timeout, Kick oder Bann führen.
+    Du kannst dich immer an das Server-Team wenden, damit ein Mensch die Maßnahme prüft.</p>
+
+  <h2>Wer die Daten sehen kann</h2>
+  <p>Das Team eines Servers sieht nur die Daten des eigenen Servers. Die Entwickler des Bots können zur Fehlersuche die Daten aller Server einsehen.
+    Verkauft oder zu Werbezwecken weitergegeben wird nichts.</p>
+  <p>Der Bot läuft auf einem Server der Hetzner Online GmbH in Nürnberg. Alles, was auf Discord selbst passiert, verarbeitet außerdem Discord,
+    auch in den USA. Dafür gilt die <a href="https://discord.com/privacy">Datenschutzerklärung von Discord</a>.</p>
+
+  <h2>Website und Dashboard</h2>
+  <dl>
+    <dt>Server-Protokolle</dt>
+    <dd>IP-Adresse, Zeitpunkt, aufgerufene Adresse und Browser-Kennung, für Sicherheit und Fehlersuche. Löschung nach 14 Tagen.</dd>
+    <dt>Anmeldung über Discord</dt>
+    <dd>Nur fürs Server-Team. Übermittelt werden Discord-ID, Benutzername, Profilbild und Rollen, keine E-Mail-Adresse. Profilbilder lädt dein Browser direkt von Discord, dabei erfährt Discord deine IP-Adresse.</dd>
+    <dt>Cookies</dt>
+    <dd>Ein technisch notwendiges Cookie für die Anmeldung, 12 Stunden gültig. Kein Tracking, keine Werbung.</dd>
+  </dl>
+
+  <h2>Kinder und Jugendliche</h2>
+  <p>In Bewerbungen und Tickets fragt der Bot nicht nach dem Alter. Bitte schreib dort keine Adresse, Telefonnummer, Schule oder andere private Angaben hinein.
+    Eltern können jederzeit nachfragen, welche Daten ihres Kindes gespeichert sind, und sie löschen lassen.</p>
+
+  <h2>Rechtsgrundlage und deine Rechte</h2>
+  <p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO, das berechtigte Interesse an einer moderierten, sicheren und organisierten Community.</p>
+  <p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit.
+    <strong>Du kannst der Verarbeitung außerdem jederzeit widersprechen</strong>, wenn es dafür Gründe aus deiner besonderen Situation gibt.
+    Eine Nachricht über die Kontaktmöglichkeit im <a href="https://versteckmich.de/CaptinChaot/impressum">Impressum</a> genügt.
+    Bitte nenn dabei deine Discord-ID und den Server.</p>
+  <p>Du kannst dich auch bei einer Datenschutz-Aufsichtsbehörde beschweren.</p>
+</main>
+</body>
+</html>

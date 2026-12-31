@@ -23,6 +23,19 @@ class Tickets(commands.Cog):
             else:
                 logger.info("Tickets: Persistent Views NICHT registriert – Feature deaktiviert")
 
+    async def send_panel(self, channel: discord.abc.Messageable):
+        embed = discord.Embed(
+            title="🎫 Ticketsystem",
+            description=(
+                "Bitte wähle aus, **wobei wir dir helfen können**.\n\n"
+                "➡️ Wähle eine Kategorie\n"
+                "➡️ Beschreibe dein Problem\n"
+                "➡️ Ein privater Ticket-Channel wird erstellt"
+            ),
+            color=discord.Color.blurple()
+        )
+        await channel.send(embed=embed, view=TicketPanelView())
+
     # /send_ticket_panel (DEV+)
     @app_commands.command(
         name="send_ticket_panel",
@@ -45,18 +58,7 @@ class Tickets(commands.Cog):
         await interaction.response.defer(ephemeral=True)
 
         try:
-            embed = discord.Embed(
-                title="🎫 Ticketsystem",
-                description=(
-                    "Bitte wähle aus, **wobei wir dir helfen können**.\n\n"
-                    "➡️ Wähle eine Kategorie\n"
-                    "➡️ Beschreibe dein Problem\n"
-                    "➡️ Ein privater Ticket-Channel wird erstellt"
-                ),
-                color=discord.Color.blurple()
-            )
-
-            await interaction.channel.send(embed=embed, view=TicketPanelView())
+            await self.send_panel(interaction.channel)
 
             await interaction.followup.send("✅ Ticket-Panel gesendet.", ephemeral=True)
 

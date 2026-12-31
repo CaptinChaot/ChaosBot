@@ -10,16 +10,11 @@ from utils.faction_db import Faction
 from utils.guild_config import get_guild_config, update_setting
 from utils.logger import guild_log
 from utils.modals import TextModal, text_field
-from utils.permissions import PermLevel, get_role_to_level, has_permission
+from utils.permissions import RISKY, PermLevel, get_role_to_level, has_permission
 
 MAX_FACTIONS = 25       # mehr passt nicht in die Vorschläge von Discord und nicht in eine Listen-Nachricht
 MAX_NAME = 40
 MAX_IMAGE_MB = 8
-
-# Rollen mit solchen Rechten fasst der Bot bei Fraktionen nicht an, sonst bekäme eine Leitung versehentlich Mod-Rechte
-RISKY = discord.Permissions.elevated() | discord.Permissions(
-    moderate_members=True, manage_nicknames=True, manage_events=True, mention_everyone=True,
-    mute_members=True, deafen_members=True, move_members=True, view_audit_log=True)
 
 Name = app_commands.Range[str, 2, MAX_NAME]
 

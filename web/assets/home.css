@@ -9,7 +9,7 @@
   --red: #e60012;
   --white: #fff;
   --soft: #e9c9cb;      /* Fließtext */
-  --visor: #4fd8ee;     /* Augen vom Roboter, nur für Auswahl und Fokus */
+  --visor: #4fd8ee;     /* Augen vom Roboter, nur für den Tastatur-Fokus */
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -18,7 +18,8 @@ h1, h2 { font-family: "Bowlby One", "Arial Black", sans-serif; font-weight: 400;
 h1 { font-size: clamp(2.1rem, 4.6vw, 3.6rem); }
 h2 { font-size: clamp(1.6rem, 3vw, 2.3rem); }
 h3 { color: var(--white); font-size: 1rem; font-weight: 600; margin: 2rem 0 0.6rem; }
-p { max-width: 34rem; margin: 1rem 0 0; }
+p { max-width: 34rem; margin: 1rem 0 0; text-wrap: pretty; }
+.hero-text p, .build-text p { text-wrap: balance; } /* kein einzelnes Wort in der letzten Zeile */
 a { color: var(--white); }
 code { font: 600 0.92em ui-monospace, Consolas, monospace; color: var(--white); background: #4a0a10; padding: 0.1em 0.4em; border-radius: 4px; }
 .small { font-size: 0.9rem; }
@@ -43,14 +44,21 @@ code { font: 600 0.92em ui-monospace, Consolas, monospace; color: var(--white); 
 .plain { background: none; border-color: #7d2a31; }
 .plain:hover { background: var(--deep); }
 
-/* Rot-weiße Streifen wie in der Schrift vom Logo */
-.tape { height: 18px; background: repeating-linear-gradient(-45deg, var(--red) 0 26px, var(--white) 26px 52px); }
+/* Feine Trennlinie mit rotem Schein, läuft zu den Seiten aus */
+.tape {
+  height: 5rem;
+  margin-bottom: -5rem; /* der Schein liegt hinter dem nächsten Abschnitt */
+  background:
+    linear-gradient(90deg, transparent, var(--red) 50%, transparent) top / 100% 1px no-repeat,
+    radial-gradient(50% 100% at 50% 0, rgb(230 0 18 / 0.22), transparent);
+  pointer-events: none;
+}
 
 .build { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: start; padding-block: 4.5rem; }
 .build[hidden] { display: none; }
 .picker { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.5rem; }
 .picker button { font: inherit; font-weight: 600; min-height: 2.9rem; padding: 0 1.1rem; color: var(--white); background: none; border: 2px solid #7d2a31; border-radius: 6px; cursor: pointer; }
-.picker button[aria-pressed="true"] { background: var(--visor); border-color: var(--visor); color: #00252c; }
+.picker button[aria-pressed="true"] { background: #8f0a16; border-color: var(--red); }
 .roles { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem 1.2rem; color: var(--white); }
 .roles li::before { content: ""; display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--role); margin-right: 0.5rem; }
 
@@ -75,7 +83,7 @@ code { font: 600 0.92em ui-monospace, Consolas, monospace; color: var(--white); 
 .start li::marker { color: var(--white); font-weight: 700; }
 .start strong { display: block; color: var(--white); }
 
-footer { display: flex; flex-wrap: wrap; gap: 0.5rem 1.8rem; padding-block: 1.5rem 2.5rem; border-top: 2px solid #4a0a10; font-size: 0.95rem; }
+footer { display: flex; flex-wrap: wrap; gap: 0.75rem 3rem; padding-block: 2.25rem 3.25rem; border-top: 2px solid #4a0a10; font-size: 0.95rem; }
 footer a { padding: 0.4rem 0; }
 
 @media (max-width: 800px) {

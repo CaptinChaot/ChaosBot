@@ -4,7 +4,8 @@ from utils import guild_settings_db as db
 
 GUILD_SELECTIONS = ("roles", "channels", "log_channels", "rules", "tickets", "twitch", "birthday")
 # Dazu kommt Section "automod" (Key "enabled"): Schalter für fremde Server, siehe /setup automod
-# und Section "support" (Keys "waiting_room", "ping_channel"), siehe /setup support
+# und Section "support" (Keys "waiting_room", "ping_channel"), siehe /setup support,
+# und Section "factions" (Keys "announce_channel", "ping_role", "list_channel", "list_message"), siehe /setup fraktionen
 
 class GuildConfig:
     def __init__(self, guild_id: int, data:dict):
